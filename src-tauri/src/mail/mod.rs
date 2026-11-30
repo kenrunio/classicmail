@@ -27,6 +27,7 @@ pub mod mime;
 pub mod preview;
 pub mod render;
 pub mod save_folders;
+pub mod save_pdf;
 pub mod schema;
 pub mod search;
 #[cfg(test)]
@@ -51,6 +52,7 @@ pub fn register(r: &mut Registry) {
     compose::register(r);
     merge::register(r);
     save_folders::register(r);
+    save_pdf::register(r);
     drag_out::register(r);
 }
 

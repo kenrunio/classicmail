@@ -137,7 +137,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_denylist(&["desktop-alert", "reminders", "recurrence", "webpage"])
+                .with_denylist(&["desktop-alert", "reminders", "recurrence", "webpage", "pdfprint"])
                 // one saved size/position per window kind, not per item window
                 .map_label(shell::window_state_key)
                 // meeting windows restore their own size, never maximized (app.restoreNormalSize)

@@ -226,6 +226,8 @@ export const mailApi = {
   deleteFolder: (folderId: number) => rpc("mail.deleteFolder", { folderId }),
   saveAttachment: (attachmentId: number, path: string) => rpc<string>("mail.saveAttachment", { attachmentId, path }),
   saveAllAttachments: (messageId: number, dir: string) => rpc<string[]>("mail.saveAllAttachments", { messageId, dir }),
+  /** the message's printout (`html`, a whole page) as a PDF file at `path` (mail/save_pdf.rs) */
+  savePdf: (html: string, path: string) => rpc<string>("mail.savePdf", { html, path }),
   /** the folder to open for saving or attaching, learnt per correspondent's domain (src-tauri/src/mail/save_folders.rs) */
   suggestFolder: (f: FolderFor) => rpc<string | null>("mail.saveFolder.suggest", f),
   /** an attachment was saved in `folder`: count it for the message's domain */

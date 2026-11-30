@@ -3,6 +3,16 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## Unreleased
+- **Save PDF** (new toolbar button): saves the selected email as a PDF, laid out like its printout
+  (A4, with its pictures). The Save window opens in the folder you've used before for files from
+  that sender's company, the same folder Save As and Save All Attachments use.
+- **Save Attachments** (new toolbar button): saves all of the email's attachments at once, starting
+  in that same company folder. An email with no attachments says so.
+- **A slimmer mail toolbar**: New, Archive, Forward and Reply are icons only (their names show on
+  hover), Forward sits left of Reply, Send/Receive is at the far end, and the Find button and the
+  "Type a contact to find" box are gone (Ctrl+E still searches; the Address Book button stays).
+
 ## 1.24.16 — 2026-11-26
 - **Schedule with AI** chooses who is on the call: AI reads the whole email conversation, not just
   the newest message, and works out who the call is between. Someone the emails only name (the

@@ -440,10 +440,70 @@ export async function saveAllAttachments(messageId: number) {
     .catch(() => {});
 }
 
+/** Toolbar Save Attachments: every attachment of the message, into the folder used before for
+ *  the sender's company (a message without any says so instead of asking for a folder). */
+export async function saveAttachmentsOf(messageId: number) {
+  try {
+    const m = await mailApi.get(messageId);
+    if (!m.attachments.some((a) => !a.isInline)) {
+      await alertBox("This message has no attachments to save.", "Save Attachments", "info");
+      return;
+    }
+  } catch (e) {
+    fail(e);
+    return;
+  }
+  await saveAllAttachments(messageId);
+}
+
+/** A file name from a subject: no characters Windows refuses, not too long. */
+export function fileNameFrom(subject: string, ext: string) {
+  const base = subject
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/, "")
+    .slice(0, 120)
+    .trim();
+  return `${base || "Message"}.${ext}`;
+}
+
+/** Save PDF: the message's printout as a PDF, saved by default in the folder used before for the
+ *  sender's company (as Save Attachments; saving here teaches that folder too). */
+export async function saveAsPdf(messageId: number) {
+  let m: MessageView;
+  try {
+    m = await mailApi.get(messageId);
+  } catch (e) {
+    fail(e);
+    return;
+  }
+  const f = { messageId };
+  const folder = await mailApi.suggestFolder(f).catch(() => null);
+  const path = await saveDialog({
+    defaultPath: inFolder(folder, fileNameFrom(m.subject, "pdf")),
+    title: "Save PDF",
+    filters: [{ name: "PDF", extensions: ["pdf"] }],
+  }).catch(() => null);
+  if (!path) return;
+  const file = /\.pdf$/i.test(path) ? path : `${path}.pdf`;
+  document.body.classList.add("cm-busy");
+  try {
+    await mailApi.savePdf(printHtml(m), file);
+    useStatus.getState().flash(`Saved ${file.replace(/^.*[\\/]/, "")}`);
+    await mailApi.rememberFolder(f, folderOf(file)).catch(() => {});
+  } catch (e) {
+    fail(e);
+  } finally {
+    document.body.classList.remove("cm-busy");
+  }
+}
+
 // ---- print -------------------------------------------------------------------------------------
 
-/** Print-friendly render (Outlook memo style) in a hidden iframe. */
-export function printView(m: MessageView) {
+/** The printout page (Outlook memo style): Print shows it in a hidden iframe, Save PDF prints it to a file. */
+export function printHtml(m: MessageView) {
   const row = (k: string, v: string) => (v ? `<tr><td class="k">${k}</td><td>${esc(v)}</td></tr>` : "");
   const from = m.fromName ? `${m.fromName} [${m.fromEmail}]` : m.fromEmail;
   const atts = m.attachments
@@ -462,6 +522,12 @@ export function printView(m: MessageView) {
   </style></head><body><div class="name">${esc(m.accountEmail)}</div><table class="h">
   ${row("From:", from)}${row("Sent:", fullDate(m.sentAt ?? m.receivedAt))}${row("To:", addrList(m.to))}${row("Cc:", addrList(m.cc))}${row("Subject:", m.subject)}${row("Attachments:", atts)}
   </table><div dir="auto">${m.html}</div></body></html>`;
+  return doc;
+}
+
+/** Print-friendly render (Outlook memo style) in a hidden iframe. */
+export function printView(m: MessageView) {
+  const doc = printHtml(m);
   const f = document.createElement("iframe");
   f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   document.body.appendChild(f);

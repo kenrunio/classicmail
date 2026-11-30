@@ -23,6 +23,8 @@ import {
   markRead,
   moveToFolder,
   printMessage,
+  saveAsPdf,
+  saveAttachmentsOf,
 } from "./actions";
 import { findFolder, useMailboxes } from "./folders";
 import { startMailMerge } from "./merge";
@@ -53,7 +55,7 @@ function MailToolbar() {
   const aiReady = !!useAiSettings().data?.configured;
   return (
     <Toolbar>
-      <TbSplit icon="new-mail" label="New" title="New Mail Message (Ctrl+N)" menu={newItemMenu} onClick={() => compose("new")} />
+      <TbSplit icon="new-mail" title="New Mail Message (Ctrl+N)" menu={newItemMenu} onClick={() => compose("new")} />
       <TbButton icon="mail-merge" label="Mail Merge" title="Mail Merge: one personalised message per row of an Excel or CSV list" onClick={() => startMailMerge()} />
       <TbSep />
       <TbButton icon="print" title="Print (Ctrl+P)" disabled={!one} onClick={() => focused() && printMessage(focused()!)} />
@@ -67,11 +69,11 @@ function MailToolbar() {
         ]}
       />
       <TbButton icon="delete" title="Delete (Ctrl+D)" disabled={!any} onClick={() => deleteItems(sel())} />
-      <TbButton icon="archive" label="Archive" title="Archive (Backspace)" disabled={!any} onClick={() => archiveItems(sel())} />
+      <TbButton icon="archive" title="Archive (Backspace)" disabled={!any} onClick={() => archiveItems(sel())} />
       <TbSep />
+      <TbButton icon="forward" title="Forward (Ctrl+F)" disabled={!one} onClick={() => focused() && compose("forward", focused()!)} />
       <TbButton
         icon="reply"
-        label="Reply"
         title="Reply to everyone on the message (Ctrl+R) — Reply to One is in the message window"
         disabled={!one}
         onClick={() => focused() && compose("replyAll", focused()!)}
@@ -90,7 +92,24 @@ function MailToolbar() {
         disabled={!one || !aiReady}
         onClick={() => focused() && scheduleWithAi(focused()!)}
       />
-      <TbButton icon="forward" label="Forward" title="Forward (Ctrl+F)" disabled={!one} onClick={() => focused() && compose("forward", focused()!)} />
+      <TbSep />
+      <TbButton
+        icon="save-attachments"
+        label="Save Attachments"
+        title="Save all the message's attachments, in the folder used before for the sender's company"
+        disabled={!one}
+        onClick={() => focused() && saveAttachmentsOf(focused()!)}
+      />
+      <TbButton
+        icon="save-pdf"
+        label="Save PDF"
+        title="Save the message as a PDF printout, in the folder used before for the sender's company"
+        disabled={!one}
+        onClick={() => focused() && saveAsPdf(focused()!)}
+      />
+      <TbSep />
+      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openWindow("address-book", {}, { label: "address-book", title: "Address Book" })} />
+      <TbDropdown icon="flag" title="Follow Up" disabled={!any} menu={() => followUpMenu(sel)} />
       <TbSep />
       <TbSplit
         icon="send-receive"
@@ -103,30 +122,7 @@ function MailToolbar() {
           ...accounts.map((a) => ({ label: `"${a.email}"`, onClick: () => rpc("sync.now", { accountId: a.id }) }) as MenuItem),
         ]}
       />
-      <TbSep />
-      <TbButton icon="find" label="Find" title="Instant Search (Ctrl+E)" onClick={() => window.dispatchEvent(new CustomEvent("cm-focus-search"))} />
-      <AddressBox />
-      <TbSep />
-      <TbDropdown icon="flag" title="Follow Up" disabled={!any} menu={() => followUpMenu(sel)} />
     </Toolbar>
-  );
-}
-
-function AddressBox() {
-  return (
-    <span className="cm-mail-addrbox">
-      <input
-        className="cm-input"
-        placeholder="Type a contact to find"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && e.currentTarget.value.trim()) {
-            openWindow("address-book", { query: e.currentTarget.value.trim() }, { label: "address-book", title: "Address Book" });
-            e.currentTarget.value = "";
-          }
-        }}
-      />
-      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openWindow("address-book", {}, { label: "address-book", title: "Address Book" })} />
-    </span>
   );
 }
 

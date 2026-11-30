@@ -184,6 +184,8 @@ const WINDOW_KINDS: &[&str] = &[
     "recurrence",
     // Include › Web Page's hidden page window (mail/compose/webpage.rs)
     "webpage",
+    // Save PDF's hidden printout window (mail/save_pdf.rs)
+    "pdfprint",
 ];
 
 pub fn window_state_key(label: &str) -> &str {

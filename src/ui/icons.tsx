@@ -409,6 +409,24 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M9 6v4.5a1.8 1.8 0 0 1-3.6 0V5.3a1.2 1.2 0 0 1 2.4 0V10" fill="none" stroke="#555" strokeWidth=".9" />
     </>
   ),
+  // Save Attachments: a paper clip over a disk
+  "save-attachments": (
+    <>
+      <rect x="1.5" y="5.5" width="10" height="9" rx="1" fill="#5c87c8" stroke="#2a4f8a" />
+      <rect x="3.5" y="5.5" width="6" height="3.5" fill="#fff" stroke="#2a4f8a" />
+      <rect x="3.5" y="11" width="6" height="3.5" fill="#dbe7f8" stroke="#2a4f8a" />
+      <path d="M13.5 3v6.2a1.9 1.9 0 0 1-3.8 0V2.6a1.2 1.2 0 0 1 2.4 0v6.3" fill="none" stroke="#444" strokeWidth="1" />
+    </>
+  ),
+  // Save PDF: a page with a red PDF band
+  "save-pdf": (
+    <>
+      <path d="M3.5 1.5h6l3 3v10h-9z" fill="#fff" stroke="#8d8d8d" />
+      <path d="M9.5 1.5v3h3" fill="none" stroke="#8d8d8d" />
+      <rect x="1.5" y="8" width="11" height="5" rx=".5" fill="#d13434" />
+      <path d="M3 12V9.2h1.1a.7.7 0 0 1 0 1.4H3M5.8 12V9.2h.7c.8 0 1.2.6 1.2 1.4S7.3 12 6.5 12zM9 12V9.2h1.6M9 10.6h1.3" fill="none" stroke="#fff" strokeWidth=".7" />
+    </>
+  ),
   "attach-item": (
     <>
       {env()}
