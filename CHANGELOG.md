@@ -3,7 +3,7 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
-## Unreleased
+## 1.24.18 — 2026-11-30
 - **Customizable toolbars** (Mail, Calendar, Contacts, Tasks): right-click a toolbar ›
   **Customize Toolbar…** to add, remove and reorder buttons and separators, rename a button and
   show it as icon only or icon and text. Besides today's buttons you can add the other commands
