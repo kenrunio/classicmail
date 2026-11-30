@@ -6,13 +6,14 @@ import type { ModuleDef, ModuleMenus } from "../../shell/types";
 import { useStatus } from "../../shell/store";
 import { newItemMenu, newTask } from "../../shell/newItems";
 import {
+  CustomToolbar,
   Dialog,
   Icon,
+  SEPARATOR as SEP,
   TbButton,
   TbDropdown,
-  TbSep,
   TbSplit,
-  Toolbar,
+  type ToolbarCommand,
   TreeView,
   alertBox,
   errorBox,
@@ -371,22 +372,74 @@ function FindContactBox() {
   );
 }
 
+/** The built-in Contacts toolbar (as in 1.24.17); the rest of the commands are in Customize Toolbar. */
+export const CONTACTS_TOOLBAR: string[] = [
+  "contacts.new",
+  SEP,
+  "contacts.print",
+  "contacts.move",
+  "contacts.delete",
+  SEP,
+  "contacts.sendReceive",
+  SEP,
+  "contacts.findContact",
+  "contacts.addressBook",
+];
+
+function useContactsToolbarCommands(): ToolbarCommand[] {
+  const n = useContactsUi((s) => s.selected.length);
+  const has = n > 0;
+  const one = n === 1;
+  const button = (id: string, name: string, icon: string, p: { title?: string; onClick: () => unknown; disabled?: boolean; iconOnly?: boolean }): ToolbarCommand => ({
+    id,
+    name,
+    icon,
+    iconOnly: p.iconOnly,
+    render: (label) => <TbButton icon={icon} label={label} title={p.title ?? name} disabled={p.disabled} onClick={() => void p.onClick()} />,
+  });
+  return [
+    {
+      id: "contacts.new",
+      name: "New",
+      icon: "contact",
+      render: (label) => <TbSplit icon="contact" label={label} menu={newItemMenu} onClick={() => contactsModule.newItem()} title="New Contact (Ctrl+N)" />,
+    },
+    button("contacts.print", "Print", "print", { title: "Print (Ctrl+P)", iconOnly: true, onClick: () => window.dispatchEvent(new CustomEvent("cm-print")) }),
+    {
+      id: "contacts.move",
+      name: "Move to Folder",
+      icon: "move",
+      iconOnly: true,
+      render: (label) => <TbDropdown icon="move" label={label} title="Move to Folder" disabled={!has} menu={() => moveMenu(selectedContacts())} />,
+    },
+    button("contacts.delete", "Delete", "delete", { title: "Delete (Ctrl+D)", iconOnly: true, disabled: !has, onClick: () => deleteContacts(selectedContacts()) }),
+    button("contacts.sendReceive", "Send/Receive", "send-receive", { title: "Send/Receive (F9)", onClick: () => rpc("sync.now", {}) }),
+    { id: "contacts.findContact", name: "Find a Contact", widget: true, render: () => <FindContactBox /> },
+    button("contacts.addressBook", "Address Book", "address-book", { title: "Address Book (Ctrl+Shift+B)", iconOnly: true, onClick: () => openAddressBook() }),
+    // ---- not on the toolbar by default (Customize Toolbar › Available commands) ----
+    button("contacts.sameCompany", "New Contact from Same Company", "contact", {
+      disabled: !one,
+      onClick: () => {
+        const c = selectedContacts()[0];
+        if (c) newContact(c.accountId, { fromCompany: String(c.id) });
+      },
+    }),
+    button("contacts.newMessage", "New Message to Contact", "new-mail", { disabled: !has, onClick: () => newMessageTo(selectedContacts()) }),
+    button("contacts.newMeeting", "New Meeting Request to Contact", "meeting", { disabled: !has, onClick: () => newMeetingWith(selectedContacts()) }),
+    button("contacts.newTask", "New Task for Contact", "task", { disabled: !one, onClick: () => newTask() }),
+    {
+      id: "contacts.call",
+      name: "Call Contact",
+      icon: "phone",
+      render: (label) => <TbDropdown icon="phone" label={label} title="Call Contact" disabled={!one} menu={() => callMenu(selectedContacts()[0])} />,
+    },
+    button("contacts.open", "Open", "contact", { title: "Open the selected contacts", disabled: !has, onClick: () => selectedContacts().slice(0, 10).forEach(openContact) }),
+    button("contacts.find", "Find", "find", { title: "Instant Search (Ctrl+E)", onClick: () => window.dispatchEvent(new CustomEvent("cm-focus-search")) }),
+  ];
+}
+
 function ModToolbar() {
-  const hasSel = useContactsUi((s) => s.selected.length > 0);
-  return (
-    <Toolbar>
-      <TbSplit icon="contact" label="New" menu={newItemMenu} onClick={() => contactsModule.newItem()} title="New Contact (Ctrl+N)" />
-      <TbSep />
-      <TbButton icon="print" title="Print (Ctrl+P)" onClick={() => window.dispatchEvent(new CustomEvent("cm-print"))} />
-      <TbDropdown icon="move" title="Move to Folder" disabled={!hasSel} menu={() => moveMenu(selectedContacts())} />
-      <TbButton icon="delete" title="Delete (Ctrl+D)" disabled={!hasSel} onClick={() => deleteContacts(selectedContacts())} />
-      <TbSep />
-      <TbButton icon="send-receive" label="Send/Receive" title="Send/Receive (F9)" onClick={() => rpc("sync.now", {})} />
-      <TbSep />
-      <FindContactBox />
-      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openAddressBook()} />
-    </Toolbar>
-  );
+  return <CustomToolbar id="contacts" title="Contacts" commands={useContactsToolbarCommands()} defaults={CONTACTS_TOOLBAR} />;
 }
 
 // ---- menus ------------------------------------------------------------------------------------
