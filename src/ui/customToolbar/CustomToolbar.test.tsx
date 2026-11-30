@@ -127,6 +127,47 @@ describe("CustomToolbar", () => {
   });
 });
 
+describe("Customize Toolbar…", () => {
+  const dialogButton = (text: string) => [...document.querySelectorAll<HTMLButtonElement>(".cm-dialog button")].find((b) => b.textContent === text)!;
+  const openCustomize = () => {
+    rightClick(document.querySelector(".cm-tb-custom")!);
+    choose("Customize Toolbar…");
+  };
+
+  it("opens for this module's toolbar", () => {
+    draw();
+    openCustomize();
+    expect(document.querySelector(".cm-dialog")?.getAttribute("aria-label")).toBe("Customize Toolbar — Mail");
+  });
+
+  it("OK without a change saves nothing (no empty Undo step)", () => {
+    saved = [{ id: "x.b" }];
+    draw();
+    openCustomize();
+    act(() => void dialogButton("OK").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(saveLayout).not.toHaveBeenCalled();
+    expect(document.querySelector(".cm-dialog")).toBeNull();
+  });
+
+  it("OK on the built-in layout clears the setting, so later versions' defaults still apply", () => {
+    saved = [{ id: "x.b" }];
+    draw();
+    openCustomize();
+    act(() => void dialogButton("Reset").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    act(() => void dialogButton("OK").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(saveLayout).toHaveBeenCalledWith("mail", null, "Customize Toolbar");
+  });
+
+  it("OK with a change saves the new layout", () => {
+    draw();
+    openCustomize();
+    const toolbarRow = [...document.querySelectorAll(".cm-tbc-toolbar .cm-tbc-row")].find((r) => r.textContent === "B")!;
+    act(() => void toolbarRow.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    act(() => void dialogButton("OK").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(saveLayout).toHaveBeenCalledWith("mail", [{ id: "x.a" }, { id: "sep" }, { id: "x.w" }], "Customize Toolbar");
+  });
+});
+
 describe("buttonMenu", () => {
   const actions = { rename: vi.fn(), setDisplay: vi.fn(), remove: vi.fn(), customize: vi.fn(), reset: vi.fn(), isCustomized: true };
   it("a button: Rename, Icon Only / Icon and Text, Remove, Customize, Reset", () => {

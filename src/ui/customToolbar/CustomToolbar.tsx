@@ -3,9 +3,23 @@
 import { useMemo, useState } from "react";
 import { Toolbar, TbSep } from "../toolbar";
 import { showMenu, type MenuItem } from "../menu";
-import { canChangeDisplay, canRename, entryName, resolveLayout, SEPARATOR, shownLabel, type Display, type LayoutEntry, type ToolbarCommand, type ToolbarId } from "./layout";
+import {
+  canChangeDisplay,
+  canRename,
+  entryName,
+  isDefault,
+  resolveLayout,
+  sameLayout,
+  SEPARATOR,
+  shownLabel,
+  type Display,
+  type LayoutEntry,
+  type ToolbarCommand,
+  type ToolbarId,
+} from "./layout";
 import { saveLayout, useSavedLayout } from "./store";
 import { RenameDialog } from "./RenameDialog";
+import { CustomizeDialog } from "./CustomizeDialog";
 
 export interface MenuActions {
   rename(): void;
@@ -54,13 +68,24 @@ function slotAt(e: React.MouseEvent): number | null {
   return el ? Number(el.getAttribute("data-tb-index")) : null;
 }
 
-export function CustomToolbar({ id, commands, defaults }: { id: ToolbarId; title: string; commands: ToolbarCommand[]; defaults: string[] }) {
+export function CustomToolbar({
+  id,
+  title,
+  commands,
+  defaults,
+}: {
+  id: ToolbarId;
+  /** the module's name, for the Customize window's title */
+  title: string;
+  commands: ToolbarCommand[];
+  defaults: string[];
+}) {
   const saved = useSavedLayout(id);
   const byId = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands]);
   const known = useMemo(() => new Set(byId.keys()), [byId]);
   const layout = useMemo(() => resolveLayout(saved, defaults, known), [saved, defaults, known]);
   const [renaming, setRenaming] = useState<number | null>(null);
-  const [, setCustomizing] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
   const isCustomized = saved !== null && saved !== undefined;
 
   const change = (i: number, patch: Partial<LayoutEntry>, label: string) => {
@@ -110,6 +135,20 @@ export function CustomToolbar({ id, commands, defaults }: { id: ToolbarId; title
           );
         })}
       </Toolbar>
+      {customizing && (
+        <CustomizeDialog
+          title={`Customize Toolbar — ${title}`}
+          commands={commands}
+          layout={layout}
+          defaults={defaults}
+          onCancel={() => setCustomizing(false)}
+          onOk={(next) => {
+            setCustomizing(false);
+            if (sameLayout(next, layout)) return;
+            void saveLayout(id, isDefault(next, defaults) ? null : next, "Customize Toolbar");
+          }}
+        />
+      )}
       {renameEntry && renameCmd && (
         <RenameDialog
           initial={entryName(renameEntry, renameCmd)}
