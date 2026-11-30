@@ -3,6 +3,16 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## Unreleased
+- **Customizable toolbars** (Mail, Calendar, Contacts, Tasks): right-click a toolbar ›
+  **Customize Toolbar…** to add, remove and reorder buttons and separators, rename a button and
+  show it as icon only or icon and text. Besides today's buttons you can add the other commands
+  from the menus (Mail: Reply to All, Mark as Read / Unread, Junk E-mail, Create Rule, Messages
+  from Sender, the Find button and the "Type a contact to find" box, and more). Right-click a
+  button for Rename…, Icon Only / Icon and Text and Remove; **Reset Toolbar** goes back to the
+  built-in toolbar, and Ctrl+Z undoes any of it. The layout is kept with your settings; until you
+  change it, every toolbar is exactly as before.
+
 ## 1.24.17 — 2026-11-30
 - **Save PDF** (new toolbar button): saves the selected email as a PDF, laid out like its printout
   (A4, with its pictures). The Save window opens in the folder you've used before for files from
