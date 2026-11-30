@@ -1,7 +1,8 @@
 // Calendar module: Outlook 2007 calendar (Day / Work Week / Week / Month), Date Navigator,
 // My Calendars, appointment / meeting items, reminders.
 import type { ModuleDef, ModuleMenus } from "../../shell/types";
-import { Icon, Toolbar, TbButton, TbDropdown, TbSplit, TbSep, showMenu, type MenuItem } from "../../ui";
+import { CustomToolbar, Icon, SEPARATOR as SEP, TbButton, TbDropdown, TbSplit, showMenu, type MenuItem, type ToolbarCommand } from "../../ui";
+import { rpc } from "../../api/rpc";
 import { newItemMenu } from "../../shell/newItems";
 import { openWindow } from "../../api/windows";
 import { NavPane } from "./NavPane";
@@ -100,45 +101,107 @@ function ShowOnlyButton() {
   );
 }
 
-function ModToolbar() {
+/** The built-in Calendar toolbar (as in 1.24.17); the rest of the commands are in Customize Toolbar. */
+export const CALENDAR_TOOLBAR: string[] = [
+  "calendar.new",
+  SEP,
+  "calendar.print",
+  "calendar.delete",
+  SEP,
+  "calendar.today",
+  SEP,
+  "calendar.day",
+  "calendar.week",
+  "calendar.month",
+  "calendar.overlay",
+  SEP,
+  "calendar.categorize",
+  "calendar.showOnly",
+  "calendar.cleanUp",
+  SEP,
+  "calendar.addressBook",
+];
+
+function useCalendarToolbarCommands(): ToolbarCommand[] {
   const st = useCal();
   const selected = useSelectedItem();
   useCategories();
   const week = st.view === "week" || st.view === "workweek";
-  return (
-    <Toolbar>
-      <TbSplit icon="appointment" label="New" title="New Appointment (Ctrl+N)" menu={newItemMenu} onClick={() => calendarModule.newItem()} />
-      <TbSep />
-      <TbButton icon="print" title="Print (Ctrl+P)" onClick={() => window.print()} />
-      <TbButton
-        icon="delete"
-        title="Delete (Ctrl+D)"
-        disabled={st.selectedId === null}
-        onClick={() => {
-          const ev = selected();
-          if (ev) deleteItem(ev).then((ok) => ok && useCal.getState().set({ selectedId: null }));
-        }}
-      />
-      <TbSep />
-      <TbButton icon="today" label="Today" title="Go to Today" onClick={goToToday} />
-      <TbSep />
-      <TbButton icon="view-day" label="Day" pressed={st.view === "day" && st.listMode === "none"} onClick={() => st.setView("day")} />
-      <TbButton icon="view-week" label="Week" pressed={week && st.listMode === "none"} onClick={() => st.setView(st.view === "week" ? "week" : "workweek")} />
-      <TbButton icon="view-month" label="Month" pressed={st.view === "month" && st.listMode === "none"} onClick={() => st.setView("month")} />
-      <TbButton
-        label="Overlay"
-        title="Side by Side / Overlay: show checked calendars next to each other or on top of each other"
-        pressed={st.arrangement === "overlay"}
-        onClick={() => st.set({ arrangement: st.arrangement === "overlay" ? "sideBySide" : "overlay", overlaid: [] })}
-      />
-      <TbSep />
-      <TbDropdown icon="cm-cat-1" label="Categorize" title="Categorize" menu={() => categorizeItems(selected())} />
-      <ShowOnlyButton />
-      <TbButton icon="delete" label="Clean Up" title="Clean Up Calendar: find and delete duplicate items" onClick={openCleanUp} />
-      <TbSep />
-      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openWindow("address-book", {}, { label: "address-book", title: "Address Book" })} />
-    </Toolbar>
-  );
+  const plain = st.listMode === "none";
+  const button = (
+    id: string,
+    name: string,
+    icon: string | undefined,
+    p: { title?: string; onClick: () => unknown; disabled?: boolean; pressed?: boolean; iconOnly?: boolean },
+  ): ToolbarCommand => ({
+    id,
+    name,
+    icon,
+    iconOnly: p.iconOnly,
+    // a button without its own tooltip showed its text as one: keep that, whatever it is called
+    render: (label) => <TbButton icon={icon} label={label} title={p.title ?? name} disabled={p.disabled} pressed={p.pressed} onClick={() => void p.onClick()} />,
+  });
+  return [
+    {
+      id: "calendar.new",
+      name: "New",
+      icon: "appointment",
+      render: (label) => <TbSplit icon="appointment" label={label} title="New Appointment (Ctrl+N)" menu={newItemMenu} onClick={() => calendarModule.newItem()} />,
+    },
+    button("calendar.print", "Print", "print", { title: "Print (Ctrl+P)", onClick: () => window.print(), iconOnly: true }),
+    button("calendar.delete", "Delete", "delete", {
+      title: "Delete (Ctrl+D)",
+      disabled: st.selectedId === null,
+      iconOnly: true,
+      onClick: () => {
+        const ev = selected();
+        if (ev) deleteItem(ev).then((ok) => ok && useCal.getState().set({ selectedId: null }));
+      },
+    }),
+    button("calendar.today", "Today", "today", { title: "Go to Today", onClick: goToToday }),
+    button("calendar.day", "Day", "view-day", { pressed: st.view === "day" && plain, onClick: () => st.setView("day") }),
+    button("calendar.week", "Week", "view-week", { pressed: week && plain, onClick: () => st.setView(st.view === "week" ? "week" : "workweek") }),
+    button("calendar.month", "Month", "view-month", { pressed: st.view === "month" && plain, onClick: () => st.setView("month") }),
+    button("calendar.overlay", "Overlay", undefined, {
+      title: "Side by Side / Overlay: show checked calendars next to each other or on top of each other",
+      pressed: st.arrangement === "overlay",
+      onClick: () => st.set({ arrangement: st.arrangement === "overlay" ? "sideBySide" : "overlay", overlaid: [] }),
+    }),
+    {
+      id: "calendar.categorize",
+      name: "Categorize",
+      icon: "cm-cat-1",
+      render: (label) => <TbDropdown icon="cm-cat-1" label={label} title="Categorize" menu={() => categorizeItems(selected())} />,
+    },
+    { id: "calendar.showOnly", name: "Show Only", widget: true, render: () => <ShowOnlyButton /> },
+    button("calendar.cleanUp", "Clean Up", "delete", { title: "Clean Up Calendar: find and delete duplicate items", onClick: openCleanUp }),
+    button("calendar.addressBook", "Address Book", "address-book", {
+      title: "Address Book (Ctrl+Shift+B)",
+      iconOnly: true,
+      onClick: () => openWindow("address-book", {}, { label: "address-book", title: "Address Book" }),
+    }),
+    // ---- not on the toolbar by default (Customize Toolbar › Available commands) ----
+    button("calendar.newAllDay", "New All Day Event", "calendar", { onClick: () => newFromSelection(useCal.getState().selection, { allDay: true }) }),
+    button("calendar.newMeeting", "New Meeting Request", "meeting-request", {
+      title: "New Meeting Request (Ctrl+Shift+Q)",
+      onClick: () => newFromSelection(useCal.getState().selection, { meeting: true }),
+    }),
+    button("calendar.workWeek", "Work Week", "view-week", { pressed: st.view === "workweek" && plain, onClick: () => st.setView("workweek") }),
+    button("calendar.previous", "Previous", "arrow-left", { title: "Previous (Alt+Left)", onClick: () => navigate(-1) }),
+    button("calendar.next", "Next", "arrow-right", { title: "Next (Alt+Right)", onClick: () => navigate(1) }),
+    button("calendar.goToDate", "Go to Date…", undefined, { title: "Go to Date (Ctrl+G)", onClick: goToDate }),
+    button("calendar.recurrences", "View Recurrences", "recurring", {
+      title: "Show the recurring appointments",
+      pressed: st.listMode === "recurring",
+      onClick: () => useCal.getState().set({ listMode: "recurring", search: "", selectedId: null }),
+    }),
+    button("calendar.sendReceive", "Send/Receive", "send-receive", { title: "Send/Receive All Folders (F9)", onClick: () => rpc("sync.now", {}) }),
+    button("calendar.find", "Find", "find", { title: "Instant Search (Ctrl+E)", onClick: () => window.dispatchEvent(new CustomEvent("cm-focus-search")) }),
+  ];
+}
+
+function ModToolbar() {
+  return <CustomToolbar id="calendar" title="Calendar" commands={useCalendarToolbarCommands()} defaults={CALENDAR_TOOLBAR} />;
 }
 
 function useMenus(): ModuleMenus {
