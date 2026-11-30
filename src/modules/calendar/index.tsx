@@ -1,7 +1,8 @@
 // Calendar module: Outlook 2007 calendar (Day / Work Week / Week / Month), Date Navigator,
 // My Calendars, appointment / meeting items, reminders.
+import { useEffect } from "react";
 import type { ModuleDef, ModuleMenus } from "../../shell/types";
-import { CustomToolbar, Icon, SEPARATOR as SEP, TbButton, TbDropdown, TbSplit, showMenu, type MenuItem, type ToolbarCommand } from "../../ui";
+import { CustomToolbar, Icon, layoutHas, SEPARATOR as SEP, useSavedLayout, TbButton, TbDropdown, TbSplit, showMenu, type MenuItem, type ToolbarCommand } from "../../ui";
 import { rpc } from "../../api/rpc";
 import { newItemMenu } from "../../shell/newItems";
 import { openWindow } from "../../api/windows";
@@ -201,6 +202,13 @@ function useCalendarToolbarCommands(): ToolbarCommand[] {
 }
 
 function ModToolbar() {
+  // a category filter with Show Only taken off the toolbar would hide items with nothing on screen
+  // saying so (Show Only is in no menu): drop the filter
+  const saved = useSavedLayout("calendar");
+  const filtered = useCal((s) => !!s.showCats);
+  useEffect(() => {
+    if (saved !== undefined && filtered && !layoutHas(saved, CALENDAR_TOOLBAR, "calendar.showOnly")) useCal.getState().set({ showCats: null });
+  }, [saved, filtered]);
   return <CustomToolbar id="calendar" title="Calendar" commands={useCalendarToolbarCommands()} defaults={CALENDAR_TOOLBAR} />;
 }
 

@@ -9,4 +9,5 @@ export { Ribbon, RibbonBig, RibbonSmall, RibbonStack, RibbonRow, type RibbonTab 
 export { usePersistentState, useHotkeys, useDebounced } from "./hooks";
 export { keyOf, accessKeys, KeyLabel } from "./keys";
 export { CustomToolbar } from "./customToolbar/CustomToolbar";
-export { SEPARATOR, type ToolbarCommand, type ToolbarId, type LayoutEntry } from "./customToolbar/layout";
+export { SEPARATOR, layoutHas, type ToolbarCommand, type ToolbarId, type LayoutEntry } from "./customToolbar/layout";
+export { useSavedLayout } from "./customToolbar/store";

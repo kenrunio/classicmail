@@ -127,6 +127,23 @@ describe("CustomizeDialog", () => {
     expect(onOk).toHaveBeenCalledWith([{ id: "x.a" }, { id: "sep" }, { id: "x.b" }]);
   });
 
+  it("switching a button's display there and back hands back no display", () => {
+    open([{ id: "x.a" }, { id: "sep" }, { id: "x.b" }]);
+    click(row("toolbar", "Alpha"));
+    click(radio("Icon and text"));
+    click(radio("Icon only"));
+    click(button("OK"));
+    expect(onOk).toHaveBeenCalledWith([{ id: "x.a" }, { id: "sep" }, { id: "x.b" }]);
+  });
+
+  it("after Reset, a command picked in Available that is now on the toolbar can't be added again", () => {
+    open([{ id: "x.a" }, { id: "sep" }]);
+    click(row("available", "Bravo"));
+    click(button("Reset"));
+    expect(names("toolbar")).toEqual(["Alpha", "──────", "Bravo"]);
+    expect(button("Add >").disabled).toBe(true);
+  });
+
   it("Cancel hands back nothing", () => {
     open([{ id: "x.a" }]);
     dbl(row("available", "Charlie"));

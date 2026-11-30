@@ -4,20 +4,9 @@
 import { useState } from "react";
 import { Dialog } from "../dialog";
 import { Icon } from "../icons";
-import { availableCommands, canChangeDisplay, canRename, SEPARATOR, shownLabel, type LayoutEntry, type ToolbarCommand } from "./layout";
+import { availableCommands, canChangeDisplay, canRename, normalize, SEPARATOR, shownLabel, type LayoutEntry, type ToolbarCommand } from "./layout";
 
 const SEP_ROW = "──────";
-
-/** The layout as saved: own names trimmed, a name equal to the command's own (or empty) dropped. */
-function tidy(list: LayoutEntry[], byId: Map<string, ToolbarCommand>): LayoutEntry[] {
-  return list.map((e) => {
-    const n: LayoutEntry = { id: e.id };
-    const name = e.name?.trim();
-    if (name && name !== byId.get(e.id)?.name) n.name = name;
-    if (e.display) n.display = e.display;
-    return n;
-  });
-}
 
 export function CustomizeDialog({
   title,
@@ -40,8 +29,10 @@ export function CustomizeDialog({
   const [left, setLeft] = useState<string | null>(null);
   const available = availableCommands(list, commands);
 
+  // a command picked in Available that is on the toolbar by now (after Reset) can't go on twice
+  const canAdd = (id: string | null) => id === SEPARATOR || available.some((c) => c.id === id);
   const add = (id: string | null = left) => {
-    if (!id) return;
+    if (!id || !canAdd(id)) return;
     const at = right === null ? list.length : right + 1;
     setList([...list.slice(0, at), { id }, ...list.slice(at)]);
     setRight(at);
@@ -84,10 +75,10 @@ export function CustomizeDialog({
       onClose={onCancel}
       footer={
         <>
-          <button className="cm-button cm-tbc-reset" onClick={() => (setList(defaults.map((id) => ({ id }))), setRight(null))}>
+          <button className="cm-button cm-tbc-reset" onClick={() => (setList(defaults.map((id) => ({ id }))), setRight(null), setLeft(null))}>
             Reset
           </button>
-          <button className="cm-button default" onClick={() => onOk(tidy(list, byId))}>
+          <button className="cm-button default" onClick={() => onOk(normalize(list, byId))}>
             OK
           </button>
           <button className="cm-button" onClick={onCancel}>
@@ -121,7 +112,7 @@ export function CustomizeDialog({
           </div>
         </div>
         <div className="cm-tbc-buttons">
-          <button className="cm-button" disabled={!left} onClick={() => add()}>
+          <button className="cm-button" disabled={!canAdd(left)} onClick={() => add()}>
             Add &gt;
           </button>
           <button className="cm-button" disabled={right === null} onClick={() => remove()}>

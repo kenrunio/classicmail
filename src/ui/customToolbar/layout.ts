@@ -86,3 +86,21 @@ export function isDefault(layout: LayoutEntry[], defaults: string[]): boolean {
     defaults.map((id) => ({ id })),
   );
 }
+
+/** The layout as it is stored: a name equal to the command's own (or blank) and a display equal to
+ *  the button's own are left out, so a change made and unmade is no change. */
+export function normalize(layout: LayoutEntry[], byId: ReadonlyMap<string, ToolbarCommand>): LayoutEntry[] {
+  return layout.map((e) => {
+    const c = byId.get(e.id);
+    const n: LayoutEntry = { id: e.id };
+    const name = e.name?.trim();
+    if (c && name && name !== c.name && canRename(c)) n.name = name;
+    if (c && e.display && canChangeDisplay(c) && e.display !== (c.iconOnly ? "icon" : "both")) n.display = e.display;
+    return n;
+  });
+}
+
+/** Whether a command is on the toolbar shown (the built-in one when nothing is saved). */
+export function layoutHas(saved: unknown, defaults: string[], id: string): boolean {
+  return resolveLayout(saved, defaults, new Set([id])).some((e) => e.id === id);
+}

@@ -8,6 +8,7 @@ import {
   canRename,
   entryName,
   isDefault,
+  normalize,
   resolveLayout,
   sameLayout,
   SEPARATOR,
@@ -88,22 +89,24 @@ export function CustomToolbar({
   const [customizing, setCustomizing] = useState(false);
   const isCustomized = saved !== null && saved !== undefined;
 
-  const change = (i: number, patch: Partial<LayoutEntry>, label: string) => {
-    const next = layout.map((e, j) => {
-      if (j !== i) return e;
-      const n: LayoutEntry = { ...e, ...patch };
-      if (!n.name) delete n.name;
-      return n;
-    });
-    void saveLayout(id, next, label);
+  /** Save `next` unless it changes nothing; back to the built-in toolbar = clear the setting, so
+   *  later versions' built-in toolbars still apply. */
+  const commit = (next: LayoutEntry[], label: string) => {
+    const n = normalize(next, byId);
+    if (sameLayout(n, layout)) return;
+    void saveLayout(id, isDefault(n, defaults) ? null : n, label);
   };
+  const change = (i: number, patch: Partial<LayoutEntry>, label: string) =>
+    commit(
+      layout.map((e, j) => (j === i ? { ...e, ...patch } : e)),
+      label,
+    );
   const actions = (i: number | null): MenuActions => ({
     rename: () => i !== null && setRenaming(i),
     setDisplay: (d) => i !== null && change(i, { display: d }, "Change Toolbar Button"),
     remove: () =>
       i !== null &&
-      void saveLayout(
-        id,
+      commit(
         layout.filter((_, j) => j !== i),
         "Remove Toolbar Button",
       ),
@@ -113,6 +116,8 @@ export function CustomToolbar({
   });
 
   const onContextMenu = (e: React.MouseEvent) => {
+    // a window a widget opened (a portal) passes its React events up through the toolbar: not ours
+    if (!e.currentTarget.contains(e.target as Node)) return;
     // a text box on the toolbar keeps its own Cut / Copy / Paste (Customize can still move it)
     if ((e.target as Element).closest?.("input, textarea")) return;
     e.preventDefault();
@@ -146,8 +151,7 @@ export function CustomToolbar({
           onCancel={() => setCustomizing(false)}
           onOk={(next) => {
             setCustomizing(false);
-            if (sameLayout(next, layout)) return;
-            void saveLayout(id, isDefault(next, defaults) ? null : next, "Customize Toolbar");
+            commit(next, "Customize Toolbar");
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { createPortal } from "react-dom";
 import type { LayoutEntry, ToolbarCommand } from "./layout";
 import type { MenuItem } from "../menu";
 
@@ -30,6 +31,7 @@ const COMMANDS = [
   btn("x.w", "W", { widget: true }),
   btn("x.c", "C"),
   { id: "x.box", name: "Box", widget: true, render: () => <input data-cmd="x.box" /> },
+  { id: "x.pop", name: "Pop", widget: true, render: () => <span data-cmd="x.pop">{createPortal(<div className="x-popup">popup</div>, document.body)}</span> },
 ];
 const DEFAULTS = ["x.a", "sep", "x.b", "x.w"];
 
@@ -101,6 +103,45 @@ describe("CustomToolbar", () => {
     act(() => void document.querySelector('[data-cmd="x.box"]')!.dispatchEvent(ev));
     expect(ev.defaultPrevented).toBe(false);
     expect(document.querySelector(".cm-menu-label")).toBeNull();
+  });
+
+  it("a right-click in a window a toolbar widget opened (a portal) is not the toolbar's", () => {
+    saved = [{ id: "x.pop" }];
+    draw();
+    const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    act(() => void document.querySelector(".x-popup")!.dispatchEvent(ev));
+    expect(document.querySelector(".cm-menu-label")).toBeNull();
+  });
+
+  it("choosing the display a button already has saves nothing", () => {
+    draw();
+    rightClick(document.querySelector('[data-cmd="x.b"]')!);
+    choose("Icon and Text");
+    expect(saveLayout).not.toHaveBeenCalled();
+  });
+
+  it("a change that brings the toolbar back to the built-in one clears the setting", () => {
+    saved = [{ id: "x.a", display: "both" }, { id: "sep" }, { id: "x.b" }, { id: "x.w" }];
+    draw();
+    rightClick(document.querySelector('[data-cmd="x.a"]')!);
+    choose("Icon Only");
+    expect(saveLayout).toHaveBeenCalledWith("mail", null, "Change Toolbar Button");
+  });
+
+  it("removing the one extra button clears the setting too", () => {
+    saved = [{ id: "x.a" }, { id: "sep" }, { id: "x.b" }, { id: "x.w" }, { id: "x.c" }];
+    draw();
+    rightClick(document.querySelector('[data-cmd="x.c"]')!);
+    choose("Remove");
+    expect(saveLayout).toHaveBeenCalledWith("mail", null, "Remove Toolbar Button");
+  });
+
+  it("a display set back to the button's own is not stored", () => {
+    saved = [{ id: "x.b", display: "icon" }];
+    draw();
+    rightClick(document.querySelector('[data-cmd="x.b"]')!);
+    choose("Icon and Text");
+    expect(saveLayout).toHaveBeenCalledWith("mail", [{ id: "x.b" }], "Change Toolbar Button");
   });
 
   it("Remove saves the rest of the layout as one undoable step", () => {

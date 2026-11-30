@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableCommands, entryName, isDefault, resolveLayout, sameLayout, shownLabel, type ToolbarCommand } from "./layout";
+import { availableCommands, entryName, isDefault, layoutHas, resolveLayout, sameLayout, shownLabel, type ToolbarCommand } from "./layout";
 
 const cmd = (id: string, name: string, extra: Partial<ToolbarCommand> = {}): ToolbarCommand => ({ id, name, icon: "x", render: () => null, ...extra });
 const known = new Set(["a", "b"]);
@@ -65,5 +65,13 @@ describe("isDefault / sameLayout", () => {
     expect(sameLayout([{ id: "a", name: "x" }], [{ id: "a" }])).toBe(false);
     expect(sameLayout([{ id: "a" }], [{ id: "a", display: "icon" }])).toBe(false);
     expect(sameLayout([{ id: "a" }], [{ id: "a" }, { id: "b" }])).toBe(false);
+  });
+});
+
+describe("layoutHas", () => {
+  it("whether a command is on the toolbar shown (built-in when nothing is saved)", () => {
+    expect(layoutHas(null, ["a", "sep", "b"], "b")).toBe(true);
+    expect(layoutHas([{ id: "a" }], ["a", "sep", "b"], "b")).toBe(false);
+    expect(layoutHas([{ id: "b" }], ["a"], "b")).toBe(true);
   });
 });
