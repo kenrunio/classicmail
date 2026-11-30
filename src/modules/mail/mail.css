@@ -644,6 +644,23 @@
   border-color: var(--pressed-border);
 }
 
+/* ---- toolbar ---------------------------------------------------------------------------- */
+/* Find a Contact (not on the toolbar by default: Customize Toolbar) */
+.cm-mail-addrbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 2px;
+}
+.cm-mail-addrbox .cm-input {
+  width: 150px;
+  height: 20px;
+  font-size: var(--font-size-small);
+}
+.cm-mail-addrbox .cm-input::placeholder {
+  color: var(--text-muted);
+}
+
 /* ---- dialogs ---------------------------------------------------------------------------- */
 .cm-mail-picker {
   height: 260px;

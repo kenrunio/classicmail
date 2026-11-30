@@ -1,45 +1,17 @@
 // Mail module: Navigation Pane folders, message list + Reading Pane, Standard toolbar commands
 // and the Edit / View / Actions menus.
 import type { ModuleDef, ModuleMenus } from "../../shell/types";
-import { newItemMenu } from "../../shell/newItems";
-import { rpc } from "../../api/rpc";
-import { openWindow } from "../../api/windows";
-import { TbButton, TbDropdown, TbSep, TbSplit, Toolbar, type MenuItem } from "../../ui";
-import { useAccounts } from "./useAccounts";
+import { CustomToolbar, type MenuItem } from "../../ui";
 import { NavPane } from "./NavPane";
 import { MailView, selectedRows } from "./MailView";
 import { DEFAULT_ARRANGE, conversationsOn, folderKey, useMailSel, useMailUi } from "./store";
 import { arrangeMenu, conversationsMenuItem, layoutMenu } from "./MessageList";
-import {
-  archiveItems,
-  compose,
-  replyWithAi,
-  scheduleWithAi,
-  deleteItems,
-  findFromSender,
-  followUpMenu,
-  junkMenu,
-  markAllRead,
-  markRead,
-  moveToFolder,
-  printMessage,
-  saveAsPdf,
-  saveAttachmentsOf,
-} from "./actions";
-import { findFolder, useMailboxes } from "./folders";
-import { startMailMerge } from "./merge";
-import { useAiSettings } from "../ai/useTranslation";
-import { queryClient } from "../../api/query";
-import type { Mailbox } from "../../api/mail";
+import { archiveItems, compose, replyWithAi, scheduleWithAi, deleteItems, findFromSender, followUpMenu, junkMenu, markAllRead, markRead, moveToFolder } from "./actions";
+import { useMailboxes } from "./folders";
+import { currentFolder, focused, sel } from "./selection";
+import { MAIL_TOOLBAR, useMailToolbarCommands } from "./toolbar";
 import { ArchiveToolbar, archiveMenus } from "../archive/toolbar";
 import "./mail.css";
-
-const sel = () => useMailSel.getState().selected.filter((x) => x > 0);
-/** the message of a single selected row (a conversation row: its newest message) */
-const focused = () => {
-  const s = useMailSel.getState();
-  return s.focused && s.focused > 0 && s.keys.length === 1 ? s.focused : null;
-};
 
 /** The Standard toolbar: mail commands, or the read-only set while an archive folder is shown. */
 function ModToolbar() {
@@ -48,88 +20,7 @@ function ModToolbar() {
 }
 
 function MailToolbar() {
-  const s = useMailSel();
-  const accounts = useAccounts();
-  const one = s.keys.length === 1 && !!s.focused && s.focused > 0;
-  const any = s.selected.some((x) => x > 0);
-  const aiReady = !!useAiSettings().data?.configured;
-  return (
-    <Toolbar>
-      <TbSplit icon="new-mail" title="New Mail Message (Ctrl+N)" menu={newItemMenu} onClick={() => compose("new")} />
-      <TbButton icon="mail-merge" label="Mail Merge" title="Mail Merge: one personalised message per row of an Excel or CSV list" onClick={() => startMailMerge()} />
-      <TbSep />
-      <TbButton icon="print" title="Print (Ctrl+P)" disabled={!one} onClick={() => focused() && printMessage(focused()!)} />
-      <TbDropdown
-        icon="move"
-        title="Move to Folder"
-        disabled={!any}
-        menu={() => [
-          { label: "Move to Folder…", icon: "move", shortcut: "Ctrl+Shift+V", onClick: () => moveToFolder(sel()) },
-          { label: "Copy to Folder…", icon: "copy", onClick: () => moveToFolder(sel(), true) },
-        ]}
-      />
-      <TbButton icon="delete" title="Delete (Ctrl+D)" disabled={!any} onClick={() => deleteItems(sel())} />
-      <TbButton icon="archive" title="Archive (Backspace)" disabled={!any} onClick={() => archiveItems(sel())} />
-      <TbSep />
-      <TbButton icon="forward" title="Forward (Ctrl+F)" disabled={!one} onClick={() => focused() && compose("forward", focused()!)} />
-      <TbButton
-        icon="reply"
-        title="Reply to everyone on the message (Ctrl+R) — Reply to One is in the message window"
-        disabled={!one}
-        onClick={() => focused() && compose("replyAll", focused()!)}
-      />
-      <TbButton
-        icon="reply-ai"
-        label="Reply with AI"
-        title={aiReady ? "Reply with a short draft written by AI" : "Set up AI in Tools › Options › AI"}
-        disabled={!one || !aiReady}
-        onClick={() => focused() && replyWithAi(focused()!)}
-      />
-      <TbButton
-        icon="schedule-ai"
-        label="Schedule with AI"
-        title={aiReady ? "Set up a meeting from this email: time, people, call link and notes" : "Set up AI in Tools › Options › AI"}
-        disabled={!one || !aiReady}
-        onClick={() => focused() && scheduleWithAi(focused()!)}
-      />
-      <TbSep />
-      <TbButton
-        icon="save-attachments"
-        label="Save Attachments"
-        title="Save all the message's attachments, in the folder used before for the sender's company"
-        disabled={!one}
-        onClick={() => focused() && saveAttachmentsOf(focused()!)}
-      />
-      <TbButton
-        icon="save-pdf"
-        label="Save PDF"
-        title="Save the message as a PDF printout, in the folder used before for the sender's company"
-        disabled={!one}
-        onClick={() => focused() && saveAsPdf(focused()!)}
-      />
-      <TbSep />
-      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openWindow("address-book", {}, { label: "address-book", title: "Address Book" })} />
-      <TbDropdown icon="flag" title="Follow Up" disabled={!any} menu={() => followUpMenu(sel)} />
-      <TbSep />
-      <TbSplit
-        icon="send-receive"
-        label="Send/Receive"
-        title="Send/Receive All Folders (F9)"
-        onClick={() => rpc("sync.now", {})}
-        menu={() => [
-          { label: "Send/Receive All", icon: "send-receive", shortcut: "F9", onClick: () => rpc("sync.now", {}) },
-          { type: "separator" },
-          ...accounts.map((a) => ({ label: `"${a.email}"`, onClick: () => rpc("sync.now", { accountId: a.id }) }) as MenuItem),
-        ]}
-      />
-    </Toolbar>
-  );
-}
-
-function currentFolder() {
-  const f = useMailUi.getState().folder;
-  if (f?.kind !== "folder") return null;
-  return findFolder(queryClient.getQueryData<Mailbox[]>(["mail", "folders"]), f.id)?.folder ?? null;
+  return <CustomToolbar id="mail" title="Mail" commands={useMailToolbarCommands()} defaults={MAIL_TOOLBAR} />;
 }
 
 function useMenus(): ModuleMenus {
