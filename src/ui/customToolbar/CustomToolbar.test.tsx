@@ -11,7 +11,7 @@ const saveLayout = vi.fn(async () => {});
 vi.mock("./store", () => ({ useSavedLayout: () => saved, saveLayout }));
 
 const { CustomToolbar, buttonMenu } = await import("./CustomToolbar");
-const { MenuHost } = await import("../menu");
+const { MenuHost, closeMenu } = await import("../menu");
 
 const btn = (id: string, name: string, extra: Partial<ToolbarCommand> = {}): ToolbarCommand => ({
   id,
@@ -24,7 +24,13 @@ const btn = (id: string, name: string, extra: Partial<ToolbarCommand> = {}): Too
   ),
   ...extra,
 });
-const COMMANDS = [btn("x.a", "A", { iconOnly: true }), btn("x.b", "B"), btn("x.w", "W", { widget: true }), btn("x.c", "C")];
+const COMMANDS = [
+  btn("x.a", "A", { iconOnly: true }),
+  btn("x.b", "B"),
+  btn("x.w", "W", { widget: true }),
+  btn("x.c", "C"),
+  { id: "x.box", name: "Box", widget: true, render: () => <input data-cmd="x.box" /> },
+];
 const DEFAULTS = ["x.a", "sep", "x.b", "x.w"];
 
 let root: Root;
@@ -45,6 +51,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  act(() => closeMenu());
   act(() => root.unmount());
   document.body.innerHTML = "";
 });
@@ -85,6 +92,15 @@ describe("CustomToolbar", () => {
     expect(bar).toBeTruthy();
     rightClick(bar);
     expect(menuItem("Customize Toolbar…")).toBeTruthy();
+  });
+
+  it("a right-click inside a text box keeps the box's own Cut / Copy / Paste menu", () => {
+    saved = [{ id: "x.box" }];
+    draw();
+    const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    act(() => void document.querySelector('[data-cmd="x.box"]')!.dispatchEvent(ev));
+    expect(ev.defaultPrevented).toBe(false);
+    expect(document.querySelector(".cm-menu-label")).toBeNull();
   });
 
   it("Remove saves the rest of the layout as one undoable step", () => {

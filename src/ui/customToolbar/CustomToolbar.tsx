@@ -113,6 +113,8 @@ export function CustomToolbar({
   });
 
   const onContextMenu = (e: React.MouseEvent) => {
+    // a text box on the toolbar keeps its own Cut / Copy / Paste (Customize can still move it)
+    if ((e.target as Element).closest?.("input, textarea")) return;
     e.preventDefault();
     e.stopPropagation();
     const i = slotAt(e);
