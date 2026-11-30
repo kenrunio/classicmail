@@ -145,6 +145,19 @@
   opacity: 0.35;
   filter: grayscale(1);
 }
+/* customizable toolbars (customToolbar/): one slot per button, laid out exactly as the button alone */
+.cm-tb-slot {
+  display: inline-flex;
+  align-items: center;
+}
+.cm-tbc-rename {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cm-tbc-rename .cm-input {
+  flex: 1;
+}
 .cm-tb-sep {
   width: 1px;
   height: 20px;

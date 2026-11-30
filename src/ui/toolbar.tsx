@@ -3,8 +3,12 @@ import type { ReactNode } from "react";
 import { Icon } from "./icons";
 import { showMenu, type MenuItem } from "./menu";
 
-export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={`cm-toolbar ${className ?? ""}`}>{children}</div>;
+export function Toolbar({ children, className, onContextMenu }: { children: ReactNode; className?: string; onContextMenu?: (e: React.MouseEvent<HTMLDivElement>) => void }) {
+  return (
+    <div className={`cm-toolbar ${className ?? ""}`} onContextMenu={onContextMenu}>
+      {children}
+    </div>
+  );
 }
 
 export function TbSep() {

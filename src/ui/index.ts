@@ -8,3 +8,5 @@ export { DateNavigator, dayKey } from "./datenav";
 export { Ribbon, RibbonBig, RibbonSmall, RibbonStack, RibbonRow, type RibbonTab } from "./ribbon";
 export { usePersistentState, useHotkeys, useDebounced } from "./hooks";
 export { keyOf, accessKeys, KeyLabel } from "./keys";
+export { CustomToolbar } from "./customToolbar/CustomToolbar";
+export { SEPARATOR, type ToolbarCommand, type ToolbarId, type LayoutEntry } from "./customToolbar/layout";
