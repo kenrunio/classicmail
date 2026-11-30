@@ -10,7 +10,21 @@ import { rpc } from "../../api/rpc";
 import { queryClient } from "../../api/query";
 import { openWindow } from "../../api/windows";
 import { listFlaggedMail, tasksApi, type Task, type TaskList, type TaskView } from "../../api/tasks";
-import { errorBox, Icon, TbButton, TbDropdown, TbSep, TbSplit, Toolbar, TreeView, useDebounced, useHotkeys, type MenuItem, type TreeNode } from "../../ui";
+import {
+  CustomToolbar,
+  errorBox,
+  Icon,
+  SEPARATOR as SEP,
+  TbButton,
+  TbDropdown,
+  TbSplit,
+  TreeView,
+  useDebounced,
+  useHotkeys,
+  type MenuItem,
+  type ToolbarCommand,
+  type TreeNode,
+} from "../../ui";
 import { mailItem, taskItem, useSelectedItems, useTasksUi, useViewItems, VIEWS, type Folder } from "./store";
 import { TaskTable } from "./TaskTable";
 import { categorizeMenu, deleteFolder, deleteItems, followUpMenu, moveMenu, newFolder, newTask, printItems, renameFolder, setComplete } from "./actions";
@@ -251,26 +265,68 @@ function newTaskHere() {
   newTask(f.kind === "list" ? { listId: f.listId } : {});
 }
 
-function ModToolbar() {
+/** The built-in Tasks toolbar (as in 1.24.17); the rest of the commands are in Customize Toolbar. */
+export const TASKS_TOOLBAR: string[] = [
+  "tasks.new",
+  "tasks.print",
+  "tasks.move",
+  "tasks.delete",
+  SEP,
+  "tasks.markComplete",
+  "tasks.followUp",
+  "tasks.categorize",
+  SEP,
+  "tasks.sendReceive",
+  "tasks.find",
+  "tasks.addressBook",
+];
+
+function useTasksToolbarCommands(): ToolbarCommand[] {
   const sel = useSelectedItems();
   const lists = useTaskLists().data ?? [];
   const tasksSel = sel.filter((i) => i.kind === "task");
-  return (
-    <Toolbar>
-      <TbSplit icon="new" label="New" title="New Task (Ctrl+N)" menu={newItemMenu} onClick={newTaskHere} />
-      <TbButton icon="print" title="Print (Ctrl+P)" onClick={() => window.dispatchEvent(new CustomEvent("cm-print"))} />
-      <TbDropdown icon="move" title="Move to Folder" disabled={!tasksSel.length} menu={() => moveMenu(tasksSel, lists)} />
-      <TbButton icon="delete" title="Delete (Ctrl+D)" disabled={!tasksSel.length} onClick={() => deleteItems(tasksSel)} />
-      <TbSep />
-      <TbButton icon="complete-task" label="Mark Complete" disabled={!sel.length} onClick={() => setComplete(sel, true)} />
-      <TbDropdown icon="flag" label="Follow Up" disabled={!sel.length} menu={() => followUpMenu(sel)} />
-      <TbDropdown icon="categorize" title="Categorize" disabled={!tasksSel.length} menu={() => categorizeMenu(tasksSel)} />
-      <TbSep />
-      <TbButton icon="send-receive" label="Send/Receive" title="Send/Receive All Folders (F9)" onClick={() => rpc("sync.now", {})} />
-      <TbButton icon="find" label="Search" title="Instant Search (Ctrl+E)" onClick={() => window.dispatchEvent(new CustomEvent("cm-focus-search"))} />
-      <TbButton icon="address-book" title="Address Book (Ctrl+Shift+B)" onClick={() => openWindow("address-book", {}, { label: "address-book", title: "Address Book" })} />
-    </Toolbar>
-  );
+  const button = (id: string, name: string, icon: string, p: { title?: string; onClick: () => unknown; disabled?: boolean; iconOnly?: boolean }): ToolbarCommand => ({
+    id,
+    name,
+    icon,
+    iconOnly: p.iconOnly,
+    render: (label) => <TbButton icon={icon} label={label} title={p.title ?? name} disabled={p.disabled} onClick={() => void p.onClick()} />,
+  });
+  const dropdown = (id: string, name: string, icon: string, menu: () => MenuItem[], disabled: boolean, iconOnly = false): ToolbarCommand => ({
+    id,
+    name,
+    icon,
+    iconOnly,
+    render: (label) => <TbDropdown icon={icon} label={label} title={name} disabled={disabled} menu={menu} />,
+  });
+  return [
+    {
+      id: "tasks.new",
+      name: "New",
+      icon: "new",
+      render: (label) => <TbSplit icon="new" label={label} title="New Task (Ctrl+N)" menu={newItemMenu} onClick={newTaskHere} />,
+    },
+    button("tasks.print", "Print", "print", { title: "Print (Ctrl+P)", iconOnly: true, onClick: () => window.dispatchEvent(new CustomEvent("cm-print")) }),
+    dropdown("tasks.move", "Move to Folder", "move", () => moveMenu(tasksSel, lists), !tasksSel.length, true),
+    button("tasks.delete", "Delete", "delete", { title: "Delete (Ctrl+D)", iconOnly: true, disabled: !tasksSel.length, onClick: () => deleteItems(tasksSel) }),
+    button("tasks.markComplete", "Mark Complete", "complete-task", { disabled: !sel.length, onClick: () => setComplete(sel, true) }),
+    dropdown("tasks.followUp", "Follow Up", "flag", () => followUpMenu(sel), !sel.length),
+    dropdown("tasks.categorize", "Categorize", "categorize", () => categorizeMenu(tasksSel), !tasksSel.length, true),
+    button("tasks.sendReceive", "Send/Receive", "send-receive", { title: "Send/Receive All Folders (F9)", onClick: () => rpc("sync.now", {}) }),
+    button("tasks.find", "Search", "find", { title: "Instant Search (Ctrl+E)", onClick: () => window.dispatchEvent(new CustomEvent("cm-focus-search")) }),
+    button("tasks.addressBook", "Address Book", "address-book", {
+      title: "Address Book (Ctrl+Shift+B)",
+      iconOnly: true,
+      onClick: () => openWindow("address-book", {}, { label: "address-book", title: "Address Book" }),
+    }),
+    // ---- not on the toolbar by default (Customize Toolbar › Available commands) ----
+    button("tasks.markIncomplete", "Mark Incomplete", "task", { disabled: !sel.length, onClick: () => setComplete(sel, false) }),
+    button("tasks.newFolder", "New Folder…", "new-folder", { title: "New task list", onClick: () => newFolder(lists) }),
+  ];
+}
+
+function ModToolbar() {
+  return <CustomToolbar id="tasks" title="Tasks" commands={useTasksToolbarCommands()} defaults={TASKS_TOOLBAR} />;
 }
 
 /** Current selection / lists, read when a menu opens (no React hooks: MainWindow calls
