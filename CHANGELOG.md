@@ -3,7 +3,7 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
-## Unreleased
+## 1.24.17 — 2026-11-30
 - **Save PDF** (new toolbar button): saves the selected email as a PDF, laid out like its printout
   (A4, with its pictures). The Save window opens in the folder you've used before for files from
   that sender's company, the same folder Save As and Save All Attachments use.
