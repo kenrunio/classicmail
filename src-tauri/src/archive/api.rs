@@ -899,29 +899,52 @@ struct PrepareParams {
 }
 
 async fn prepare_compose(ctx: Arc<AppCtx>, p: PrepareParams) -> anyhow::Result<compose::prepare::Prepared> {
+    let id = p.id;
+    let row = ctx.db.read(move |c| msg_row(c, id)).await?;
+    let m = read_full(&row.path, row.node_id).await?;
+    let (view, html, cids) = {
+        let (row, m) = (row.clone(), m.clone());
+        tokio::task::spawn_blocking(move || build_view_parts(id, &row, &m, false)).await?
+    };
+    let wanted: Vec<(usize, String)> = view.attachments.iter().filter(|a| !a.is_inline).map(|a| (a.index, a.mime_type.clone())).collect();
+    let files = move || {
+        let mut out = Vec::new();
+        for (index, mime_type) in wanted {
+            let Some(a) = m.attachments.iter().find(|a| a.index == index) else { continue };
+            let Ok((name, bytes)) = bytes_of(a) else { continue };
+            out.push((name, mime_type, bytes.into_owned()));
+        }
+        out
+    };
+    prepare_read_only_compose(&ctx, p.mode, p.account_id, &view, html, &cids, files).await
+}
+
+/// Reply / Reply All / Forward of a read-only item (an archived message, an .eml file): a normal
+/// compose window, prefilled. `html` is the original HTML body, `cids` its inline pictures (cid →
+/// data: URL); `files` gives the attachments (name, mime type, bytes), asked for only to forward.
+pub(crate) async fn prepare_read_only_compose(
+    ctx: &Arc<AppCtx>,
+    mode: compose::model::Mode,
+    account_id: Option<i64>,
+    view: &ArchiveMessageView,
+    html: Option<String>,
+    cids: &HashMap<String, String>,
+    files: impl FnOnce() -> Vec<(String, String, Vec<u8>)> + Send + 'static,
+) -> anyhow::Result<compose::prepare::Prepared> {
     use compose::{
         model::{Addr as CAddr, AttachmentSpec, Compose, Mode},
         prepare::{body_with_signature, prefixed_subject, quoted_block, reply_recipients, sanitize, signature_for},
         store::{SourceMsg, from_choices, own_addresses},
     };
-    if !matches!(p.mode, Mode::Reply | Mode::ReplyAll | Mode::Forward) {
-        return Err(crate::user_err!("bad_params", "Only Reply, Reply All and Forward work with archived items."));
+    if !matches!(mode, Mode::Reply | Mode::ReplyAll | Mode::Forward) {
+        return Err(crate::user_err!("bad_params", "Only Reply, Reply All and Forward work with this item."));
     }
-    let id = p.id;
-    let (row, choices, own, default_acct) = ctx
-        .db
-        .read(move |c| Ok((msg_row(c, id)?, from_choices(c)?, own_addresses(c)?, get_setting::<i64>(c, "mail.defaultAccountId")?)))
-        .await?;
-    let m = read_full(&row.path, row.node_id).await?;
-    let account_id = p
-        .account_id
+    let (choices, own, default_acct) =
+        ctx.db.read(move |c| Ok((from_choices(c)?, own_addresses(c)?, get_setting::<i64>(c, "mail.defaultAccountId")?))).await?;
+    let account_id = account_id
         .or(default_acct.filter(|a| choices.iter().any(|c| c.account_id == *a)))
         .or_else(|| choices.first().map(|c| c.account_id))
         .ok_or_else(|| crate::user_err!("no_account", "Add an e-mail account first (Tools › Account Settings)."))?;
-    let (view, html, cids) = {
-        let (row, m) = (row.clone(), m.clone());
-        tokio::task::spawn_blocking(move || build_view_parts(id, &row, &m, false)).await?
-    };
     let ca = |a: &Addr| CAddr::new(a.name.clone(), a.email.clone());
     let src = SourceMsg {
         id: 0,
@@ -940,7 +963,7 @@ async fn prepare_compose(ctx: Arc<AppCtx>, p: PrepareParams) -> anyhow::Result<c
     let original = match &src.html {
         Some(h) => {
             let mut s = sanitize(h);
-            for (cid, url) in &cids {
+            for (cid, url) in cids {
                 s = replace_ci(&s, &format!("cid:{cid}"), url);
             }
             s
@@ -948,29 +971,25 @@ async fn prepare_compose(ctx: Arc<AppCtx>, p: PrepareParams) -> anyhow::Result<c
         None => mime::text_to_html(src.text.as_deref().unwrap_or("")),
     };
     let quoted = quoted_block(&src, &original);
-    let reply = matches!(p.mode, Mode::Reply | Mode::ReplyAll);
+    let reply = matches!(mode, Mode::Reply | Mode::ReplyAll);
     let sig = ctx.db.read(move |c| signature_for(c, account_id, reply)).await?;
     let mut c = Compose {
         account_id,
         from: choices.iter().find(|c| c.account_id == account_id && c.primary).map(|c| c.email.clone()),
-        subject: prefixed_subject(&src.subject, p.mode),
-        mode: p.mode,
+        subject: prefixed_subject(&src.subject, mode),
+        mode,
         ..Default::default()
     };
     if reply {
-        let (to, cc) = reply_recipients(&src, p.mode == Mode::ReplyAll, &own);
+        let (to, cc) = reply_recipients(&src, mode == Mode::ReplyAll, &own);
         c.to = to.into_iter().filter(|a| !a.email.is_empty()).collect();
         c.cc = cc.into_iter().filter(|a| !a.email.is_empty()).collect();
     } else {
         // forward: the attachments, extracted to a temp folder
         let dir = ctx.data_dir.join("archive-forward").join(uuid::Uuid::new_v4().to_string());
-        let wanted: Vec<(usize, String)> =
-            view.attachments.iter().filter(|a| !a.is_inline).map(|a| (a.index, a.mime_type.clone())).collect();
-        let files = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<AttachmentSpec>> {
+        let specs = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<AttachmentSpec>> {
             let mut out = Vec::new();
-            for (index, mime_type) in wanted {
-                let Some(a) = m.attachments.iter().find(|a| a.index == index) else { continue };
-                let Ok((name, bytes)) = bytes_of(a) else { continue };
+            for (name, mime_type, bytes) in files() {
                 std::fs::create_dir_all(&dir)?;
                 let path = dir.join(attach_policy::safe_file_name(&name));
                 std::fs::write(&path, &bytes)?;
@@ -985,7 +1004,7 @@ async fn prepare_compose(ctx: Arc<AppCtx>, p: PrepareParams) -> anyhow::Result<c
             Ok(out)
         })
         .await??;
-        c.attachments.extend(files);
+        c.attachments.extend(specs);
     }
     Ok(compose::prepare::Prepared {
         compose: c,

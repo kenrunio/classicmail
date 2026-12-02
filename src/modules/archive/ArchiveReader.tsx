@@ -1,4 +1,5 @@
-// An archived message in the Reading Pane / message window: the mail reader's look, read-only.
+// An archived message (or an opened .eml file, `kind` "eml") in the Reading Pane / message window:
+// the mail reader's look, read-only.
 import { useEffect, useState } from "react";
 import { useRpc } from "../../api/query";
 import type { ArchiveAttachment, ArchiveMessageView } from "../../api/archive";
@@ -9,23 +10,23 @@ import { fullDate, sizeText } from "../mail/format";
 import { AddressTokens } from "../mail/AddressTokens";
 import { FileIcon } from "../mail/icons";
 import { dragOut, prepareDragOut } from "../mail/actions";
-import { attachmentTitle, openArchiveAttachment, saveAllArchiveAttachments, saveArchiveAttachment } from "./actions";
+import { attachmentTitle, openArchiveAttachment, saveAllArchiveAttachments, saveArchiveAttachment, type ReadOnlyKind } from "./actions";
 
-export function useArchiveMessage(id: number | null, allowRemote: boolean) {
+export function useArchiveMessage(id: number | null, allowRemote: boolean, kind: ReadOnlyKind = "archive") {
   return useRpc<ArchiveMessageView>(
-    ["archive", "message", id, allowRemote],
-    "archive.getMessage",
+    [kind, "message", id, allowRemote],
+    `${kind}.getMessage`,
     { id, allowRemote },
     { enabled: id !== null && id > 0, staleTime: 60_000, retry: false },
   );
 }
 
-export function ArchiveReader({ id, compact }: { id: number; compact?: boolean }) {
+export function ArchiveReader({ id, compact, kind = "archive" }: { id: number; compact?: boolean; kind?: ReadOnlyKind }) {
   // "download pictures" for this message only (a state reset in an effect would first fetch the
   // next message with pictures allowed)
   const [allowedId, setAllowedId] = useState<number | null>(null);
   const allow = allowedId === id;
-  const q = useArchiveMessage(id, allow);
+  const q = useArchiveMessage(id, allow, kind);
   const m = q.data;
   useEffect(() => {
     if (q.isError) markPainted();
@@ -34,13 +35,13 @@ export function ArchiveReader({ id, compact }: { id: number; compact?: boolean }
   if (!m) return <div className="cm-mail-rp-empty">{q.isFetching ? "Loading…" : ""}</div>;
   return (
     <div className={`cm-mail-reader${compact ? " compact" : ""}`} data-zoom>
-      <ArchiveHeader m={m} onDownload={() => setAllowedId(id)} />
+      <ArchiveHeader m={m} kind={kind} onDownload={() => setAllowedId(id)} />
       <MessageBody html={m.html} plain={m.isPlain} allowRemote={allow || (m.hasRemote && !m.remoteBlocked)} />
     </div>
   );
 }
 
-function ArchiveHeader({ m, onDownload }: { m: ArchiveMessageView; onDownload: () => void }) {
+function ArchiveHeader({ m, kind, onDownload }: { m: ArchiveMessageView; kind: ReadOnlyKind; onDownload: () => void }) {
   const bars: { icon: string; text: React.ReactNode; onClick?: () => void; key: string }[] = [];
   if (m.importance === 2) bars.push({ key: "imp", icon: "importance-high", text: "This message was sent with High importance." });
   if (m.importance === 0) bars.push({ key: "low", icon: "importance-low", text: "This message was sent with Low importance." });
@@ -101,18 +102,20 @@ function ArchiveHeader({ m, onDownload }: { m: ArchiveMessageView; onDownload: (
           )}
         </tbody>
       </table>
-      {atts.length > 0 && <AttachmentStrip messageId={m.id} atts={atts} />}
+      {atts.length > 0 && <AttachmentStrip messageId={m.id} kind={kind} atts={atts} />}
     </div>
   );
 }
 
-function AttachmentStrip({ messageId, atts }: { messageId: number; atts: ArchiveAttachment[] }) {
+function AttachmentStrip({ messageId, kind, atts }: { messageId: number; kind: ReadOnlyKind; atts: ArchiveAttachment[] }) {
   const [sel, setSel] = useState<number | null>(null);
+  // dragging a file out works for archived items (src-tauri/src/mail/drag_out.rs), not .eml files
+  const drag = kind === "archive";
   const menu = (a: ArchiveAttachment): MenuItem[] => [
-    { label: "Open", bold: true, onClick: () => openArchiveAttachment(messageId, a) },
-    { label: "Open With…", onClick: () => openArchiveAttachment(messageId, a, true) },
-    { label: "Save As…", icon: "save", onClick: () => saveArchiveAttachment(messageId, a) },
-    { label: "Save All Attachments…", onClick: () => saveAllArchiveAttachments(messageId) },
+    { label: "Open", bold: true, onClick: () => openArchiveAttachment(messageId, a, false, kind) },
+    { label: "Open With…", onClick: () => openArchiveAttachment(messageId, a, true, kind) },
+    { label: "Save As…", icon: "save", onClick: () => saveArchiveAttachment(messageId, a, kind) },
+    { label: "Save All Attachments…", onClick: () => saveAllArchiveAttachments(messageId, kind) },
   ];
   return (
     <div className="cm-mail-atts">
@@ -127,17 +130,17 @@ function AttachmentStrip({ messageId, atts }: { messageId: number; atts: Archive
           title={attachmentTitle(a)}
           onMouseDown={() => {
             setSel(a.index);
-            prepareDragOut({ archiveId: messageId, index: a.index });
+            if (drag) prepareDragOut({ archiveId: messageId, index: a.index });
           }}
-          onDoubleClick={() => openArchiveAttachment(messageId, a)}
-          draggable
-          onDragStart={(e) => dragOut(e, { archiveId: messageId, index: a.index })}
+          onDoubleClick={() => openArchiveAttachment(messageId, a, false, kind)}
+          draggable={drag}
+          onDragStart={drag ? (e) => dragOut(e, { archiveId: messageId, index: a.index }) : undefined}
           onContextMenu={(e) => {
             setSel(a.index);
             contextMenu(menu(a))(e);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") openArchiveAttachment(messageId, a);
+            if (e.key === "Enter") openArchiveAttachment(messageId, a, false, kind);
             if (e.key === "ContextMenu") {
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
               showMenu(r.left, r.bottom, menu(a));

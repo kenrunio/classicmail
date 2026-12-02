@@ -1,6 +1,7 @@
 // Main window menu bar: File Edit View Go Tools Actions Help. Modules contribute Edit / View /
 // Actions items via ModuleDef.useMenus.
 import type { MenuBarMenu, MenuItem } from "../ui";
+import { errorBox } from "../ui";
 import { rpc } from "../api/rpc";
 import { openWindow } from "../api/windows";
 import { fetchAppInfo } from "../api/query";
@@ -39,7 +40,13 @@ export function buildMainMenus(mod: ModuleDef, m: ModuleMenus): MenuBarMenu[] {
         {
           label: "Open",
           icon: "folder-open",
-          submenu: [{ label: "Outlook Data File…", onClick: () => void import("../modules/archive/actions").then((a) => a.openArchiveDialog()) }],
+          submenu: [
+            { label: "Outlook Data File…", onClick: () => void import("../modules/archive/actions").then((a) => a.openArchiveDialog()) },
+            {
+              label: "Message File (.eml)…",
+              onClick: () => void import("../api/eml").then((e) => e.openEmlDialog()).catch((err) => errorBox(err)),
+            },
+          ],
         },
         { type: "separator" },
         { label: "Print…", icon: "print", shortcut: "Ctrl+P", onClick: () => window.dispatchEvent(new CustomEvent("cm-print")) },

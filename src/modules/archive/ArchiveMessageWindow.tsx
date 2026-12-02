@@ -1,18 +1,23 @@
 // An archived message in its own window (the mail message window's Ribbon, read-only).
-// Opened as `message` window with `?archive=<id>`.
+// Opened as `message` window with `?archive=<id>`, or `?eml=<id>` for an opened .eml file (no
+// Previous / Next Item: a file stands alone).
 import { useEffect, useState } from "react";
 import { closeCurrentWindow, setWindowTitle, windowParams } from "../../api/windows";
 import { archiveApi } from "../../api/archive";
+import { emlApi } from "../../api/eml";
 import { Ribbon, RibbonBig, RibbonSmall, RibbonStack, alertBox, useHotkeys, type RibbonTab } from "../../ui";
 import { MailDialogHost } from "../mail/dialogs";
 import { ArchiveReader, useArchiveMessage } from "./ArchiveReader";
-import { archiveCompose, printArchive } from "./actions";
+import { archiveCompose, printArchive, type ReadOnlyKind } from "./actions";
 import "../mail/mail.css";
 import "./archive.css";
 
 export default function ArchiveMessageWindow() {
-  const [id, setId] = useState(Number(windowParams().get("archive")));
-  const q = useArchiveMessage(id, false);
+  const params = windowParams();
+  const kind: ReadOnlyKind = params.get("eml") ? "eml" : "archive";
+  const isFile = kind === "eml";
+  const [id, setId] = useState(Number(params.get(kind)));
+  const q = useArchiveMessage(id, false, kind);
   const m = q.data;
 
   useEffect(() => {
@@ -20,6 +25,7 @@ export default function ArchiveMessageWindow() {
   }, [m]);
 
   const go = async (direction: "next" | "previous") => {
+    if (isFile) return;
     const n = await archiveApi.adjacent(id, direction).catch(() => null);
     if (n) {
       setId(n);
@@ -27,13 +33,13 @@ export default function ArchiveMessageWindow() {
     }
   };
   const headers = async () => {
-    const h = await archiveApi.headers(id).catch(() => "");
+    const h = await (isFile ? emlApi : archiveApi).headers(id).catch(() => "");
     await alertBox(<pre className="cm-archive-headers">{h || "(no Internet headers)"}</pre>, "Message Options");
   };
   useHotkeys({
-    "ctrl+r": () => archiveCompose("reply", id),
-    "ctrl+shift+r": () => archiveCompose("replyAll", id),
-    "ctrl+f": () => archiveCompose("forward", id),
+    "ctrl+r": () => archiveCompose("reply", id, kind),
+    "ctrl+shift+r": () => archiveCompose("replyAll", id, kind),
+    "ctrl+f": () => archiveCompose("forward", id, kind),
     "ctrl+p": () => m && printArchive(m),
     "ctrl+.": () => go("next"),
     "ctrl+,": () => go("previous"),
@@ -49,9 +55,9 @@ export default function ArchiveMessageWindow() {
           label: "Respond",
           content: (
             <>
-              <RibbonBig icon="reply" label="Reply" onClick={() => archiveCompose("reply", id)} />
-              <RibbonBig icon="reply-all" label="Reply to All" onClick={() => archiveCompose("replyAll", id)} />
-              <RibbonBig icon="forward" label="Forward" onClick={() => archiveCompose("forward", id)} />
+              <RibbonBig icon="reply" label="Reply" onClick={() => archiveCompose("reply", id, kind)} />
+              <RibbonBig icon="reply-all" label="Reply to All" onClick={() => archiveCompose("replyAll", id, kind)} />
+              <RibbonBig icon="forward" label="Forward" onClick={() => archiveCompose("forward", id, kind)} />
             </>
           ),
         },
@@ -64,7 +70,7 @@ export default function ArchiveMessageWindow() {
             </RibbonStack>
           ),
         },
-        {
+        !isFile && {
           label: "Find",
           content: (
             <RibbonStack>
@@ -73,7 +79,7 @@ export default function ArchiveMessageWindow() {
             </RibbonStack>
           ),
         },
-      ],
+      ].filter((g) => g !== false),
     },
   ];
   return (
@@ -81,18 +87,20 @@ export default function ArchiveMessageWindow() {
       <Ribbon
         tabs={tabs}
         quickAccess={
-          <>
-            <button className="cm-rb-qat" title="Previous Item (Ctrl+,)" onClick={() => go("previous")}>
-              ▲
-            </button>
-            <button className="cm-rb-qat" title="Next Item (Ctrl+.)" onClick={() => go("next")}>
-              ▼
-            </button>
-          </>
+          !isFile && (
+            <>
+              <button className="cm-rb-qat" title="Previous Item (Ctrl+,)" onClick={() => go("previous")}>
+                ▲
+              </button>
+              <button className="cm-rb-qat" title="Next Item (Ctrl+.)" onClick={() => go("next")}>
+                ▼
+              </button>
+            </>
+          )
         }
         orbMenu={[
-          { label: "Reply", icon: "reply", onClick: () => archiveCompose("reply", id) },
-          { label: "Forward", icon: "forward", onClick: () => archiveCompose("forward", id) },
+          { label: "Reply", icon: "reply", onClick: () => archiveCompose("reply", id, kind) },
+          { label: "Forward", icon: "forward", onClick: () => archiveCompose("forward", id, kind) },
           { type: "separator" },
           { label: "Print", icon: "print", onClick: () => m && printArchive(m) },
           { type: "separator" },
@@ -100,7 +108,7 @@ export default function ArchiveMessageWindow() {
         ]}
       />
       <div className="cm-itemwin-body">
-        <ArchiveReader id={id} />
+        <ArchiveReader id={id} kind={kind} />
       </div>
       <MailDialogHost />
     </div>

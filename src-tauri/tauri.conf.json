@@ -48,6 +48,15 @@
     "copyright": "© 2026 Duvz Software (Kenny Green). Apache License 2.0",
     "category": "Productivity",
     "shortDescription": "Mail, calendar and contacts for Google Workspace in the classic Outlook style",
+    "fileAssociations": [
+      {
+        "ext": ["eml"],
+        "name": "ClassicMail.eml",
+        "description": "E-mail Message",
+        "mimeType": "message/rfc822",
+        "role": "Viewer"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

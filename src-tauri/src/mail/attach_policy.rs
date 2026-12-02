@@ -245,6 +245,11 @@ pub fn write_marked(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Hand a saved attachment to Windows: its default program, or (`choose`) the "Open with" chooser.
 pub fn launch(app: Option<&tauri::AppHandle>, path: &str, name: &str, choose: bool) -> anyhow::Result<()> {
     let Some(app) = app else { return Ok(()) };
+    // an attached e-mail opens in ClassicMail's own message window (like Outlook), whatever program
+    // Windows has for .eml files
+    if !choose && crate::eml::is_eml(Path::new(path)) && crate::eml::open_in_app(app, vec![Path::new(path).to_path_buf()]) {
+        return Ok(());
+    }
     if choose {
         #[cfg(windows)]
         {

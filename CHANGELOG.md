@@ -3,6 +3,14 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## Unreleased
+- **Open .eml files**: double-click an e-mail message file (.eml) in Explorer, or use
+  **File › Open › Message File (.eml)…**, and it opens in a ClassicMail message window: sender,
+  recipients, pictures, attachments (Open, Save As, Save All), Print, Message Options (the Internet
+  headers), and Reply / Reply to All / Forward into a normal new message. The installer offers
+  ClassicMail for .eml files (pick it in Windows' "Open with" or Default apps). An e-mail attached
+  to a message now also opens in ClassicMail instead of another program.
+
 ## 1.24.18 — 2026-11-30
 - **Customizable toolbars** (Mail, Calendar, Contacts, Tasks): right-click a toolbar ›
   **Customize Toolbar…** to add, remove and reorder buttons and separators, rename a button and

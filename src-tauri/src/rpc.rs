@@ -75,6 +75,7 @@ pub fn build() -> Registry {
     crate::rules::register(&mut r);
     crate::ai::register(&mut r);
     crate::archive::register(&mut r);
+    crate::eml::register(&mut r);
     crate::undo::register(&mut r);
     r
 }

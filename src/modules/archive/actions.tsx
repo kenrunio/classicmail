@@ -6,6 +6,7 @@ import { queryClient } from "../../api/query";
 import { openWindow } from "../../api/windows";
 import { Dialog, alertBox, confirmBox, errorBox, type MenuItem } from "../../ui";
 import { folderOf, inFolder, mailApi, type MessageRow, type MessageView } from "../../api/mail";
+import { emlApi } from "../../api/eml";
 import { archiveApi, type Archive, type ArchiveAttachment, type ArchiveFolder, type ArchiveMessageView } from "../../api/archive";
 import { openWithPrompt, printView } from "../mail/actions";
 import { showMailDialog } from "../mail/dialogs";
@@ -144,9 +145,9 @@ export async function archiveProperties(id: number) {
 
 // ---- items --------------------------------------------------------------------------------------
 
-export function archiveCompose(mode: "reply" | "replyAll" | "forward", id: number) {
+export function archiveCompose(mode: "reply" | "replyAll" | "forward", id: number, kind: ReadOnlyKind = "archive") {
   const title = mode === "forward" ? "FW: - Message" : "RE: - Message";
-  return openWindow("compose", { mode, archive: id }, { title });
+  return openWindow("compose", { mode, [kind]: id }, { title });
 }
 
 export function openArchiveItem(r: Pick<MessageRow, "id" | "subject">) {
@@ -183,33 +184,37 @@ export function archiveMessageMenu(rows: MessageRow[]): MenuItem[] {
   ];
 }
 
-export async function openArchiveAttachment(messageId: number, a: ArchiveAttachment, choose = false) {
+/** Where a read-only item comes from: an open Outlook archive, or an .eml file (src/api/eml.ts). */
+export type ReadOnlyKind = "archive" | "eml";
+const itemApi = (kind: ReadOnlyKind) => (kind === "eml" ? emlApi : archiveApi);
+
+export async function openArchiveAttachment(messageId: number, a: ArchiveAttachment, choose = false, kind: ReadOnlyKind = "archive") {
   await openWithPrompt(
-    (confirmed) => archiveApi.openAttachment(messageId, a.index, confirmed, choose),
-    () => saveArchiveAttachment(messageId, a),
+    (confirmed) => itemApi(kind).openAttachment(messageId, a.index, confirmed, choose),
+    () => saveArchiveAttachment(messageId, a, kind),
   );
 }
 
-// like mail's Save As / Save All: the folder used before for the sender's company
-export async function saveArchiveAttachment(messageId: number, a: ArchiveAttachment) {
-  const f = { archiveMessageId: messageId };
-  const folder = await mailApi.suggestFolder(f).catch(() => null);
+// like mail's Save As / Save All: the folder used before for the sender's company (archived items)
+export async function saveArchiveAttachment(messageId: number, a: ArchiveAttachment, kind: ReadOnlyKind = "archive") {
+  const f = kind === "archive" ? { archiveMessageId: messageId } : null;
+  const folder = f ? await mailApi.suggestFolder(f).catch(() => null) : null;
   const path = await saveDialog({ defaultPath: inFolder(folder, a.filename), title: "Save Attachment" }).catch(() => null);
   if (!path) return;
-  await archiveApi
+  await itemApi(kind)
     .saveAttachment(messageId, a.index, path)
-    .then(() => mailApi.rememberFolder(f, folderOf(path)), fail)
+    .then(() => f && mailApi.rememberFolder(f, folderOf(path)), fail)
     .catch(() => {});
 }
 
-export async function saveAllArchiveAttachments(messageId: number) {
-  const f = { archiveMessageId: messageId };
-  const folder = await mailApi.suggestFolder(f).catch(() => null);
+export async function saveAllArchiveAttachments(messageId: number, kind: ReadOnlyKind = "archive") {
+  const f = kind === "archive" ? { archiveMessageId: messageId } : null;
+  const folder = f ? await mailApi.suggestFolder(f).catch(() => null) : null;
   const dir = await openDialog({ directory: true, title: "Save All Attachments", defaultPath: folder ?? undefined }).catch(() => null);
   if (typeof dir !== "string" || !dir) return;
-  await archiveApi
+  await itemApi(kind)
     .saveAllAttachments(messageId, dir)
-    .then(() => mailApi.rememberFolder(f, dir), fail)
+    .then(() => f && mailApi.rememberFolder(f, dir), fail)
     .catch(() => {});
 }
 

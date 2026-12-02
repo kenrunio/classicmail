@@ -7,6 +7,7 @@ import { queryClient } from "../api/query";
 import { newMail } from "./newItems";
 import { openWindow } from "../api/windows";
 import { MODULE_SERVICES } from "./moduleServices";
+import { openPendingEml } from "../api/eml";
 
 /** Total unread in every account's Inbox → tray tooltip ("ClassicMail — 12 unread"). */
 async function refreshUnread(newMailArrived: boolean) {
@@ -55,12 +56,14 @@ export function startDesktopServices(): () => void {
     onCmEvent((e) => {
       if (e.kind === "ui.action" && e.action === "new-mail") newMail();
       if (e.kind === "mail.mapiPending") openMapiMessages();
+      if (e.kind === "eml.pending") openPendingEml();
       if (e.kind === "mail.newMail") schedule(true);
       else if (e.kind === "mail.changed") schedule(false);
     }),
   );
   schedule(false);
   openMapiMessages();
+  openPendingEml();
   for (const start of MODULE_SERVICES) {
     try {
       stops.push(start());

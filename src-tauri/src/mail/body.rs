@@ -113,7 +113,7 @@ fn walk_into(p: &MessagePart, w: &mut Walked, in_related: bool, in_alternative: 
     });
 }
 
-fn ext_for(mime: &str) -> String {
+pub(crate) fn ext_for(mime: &str) -> String {
     mime_guess::get_mime_extensions_str(mime).and_then(|e| e.first().map(|s| s.to_string())).unwrap_or_else(|| "dat".into())
 }
 

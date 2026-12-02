@@ -107,6 +107,10 @@ export default function ComposeWindow() {
         // Reply / Forward from an Outlook archive (read-only source)
         const { archiveApi } = await import("../../../api/archive");
         prep = await archiveApi.prepareCompose(num("archive")!, mode as "reply" | "replyAll" | "forward", num("accountId"));
+      } else if (num("eml")) {
+        // Reply / Forward from an opened .eml file
+        const { emlApi } = await import("../../../api/eml");
+        prep = await emlApi.prepareCompose(num("eml")!, mode as "reply" | "replyAll" | "forward", num("accountId"));
       } else {
         prep = await composeApi.prepare(mode, num("id"), num("accountId"));
       }

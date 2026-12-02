@@ -23,6 +23,7 @@ pub mod contacts;
 pub mod core_api;
 pub mod ctx;
 pub mod db;
+pub mod eml;
 pub mod error;
 pub mod events;
 pub mod fake_google;
@@ -104,8 +105,12 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
     // Dev slots (CLASSICMAIL_DATA_DIR set) run side by side, so only a normal install is single-instance.
     if std::env::var_os("CLASSICMAIL_DATA_DIR").is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            shell::show_main(app);
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            // a .eml file double-clicked in Explorer opens in a message window; else show the main window
+            let files = eml::eml_args(argv, Some(std::path::Path::new(&cwd)));
+            if files.is_empty() || !eml::open_in_app(app, files) {
+                shell::show_main(app);
+            }
         }));
     }
     let mut log_builder = tauri_plugin_log::Builder::new();
@@ -168,6 +173,8 @@ pub fn run() {
                 sync::start(c2);
             });
             mapi::start(ctx.clone());
+            // started by a double-click on a .eml file: the main window opens it once it is up
+            eml::open_later(&ctx, eml::eml_args(std::env::args(), None));
             // reopened drafts' attachment copies that nothing refers to any more
             mail::compose::cleanup::start(ctx.clone());
             // large attachments: uploads to Google Drive a restart interrupted, and the daily clean-up

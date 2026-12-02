@@ -25,9 +25,11 @@ import { useMailSel } from "../store";
 import ArchiveMessageWindow from "../../archive/ArchiveMessageWindow";
 import "../mail.css";
 
-/** `?archive=<id>`: an item of an Outlook archive (read-only window); else a mailbox message. */
+/** `?archive=<id>` / `?eml=<id>`: an item of an Outlook archive or an .eml file (read-only window);
+ *  else a mailbox message. */
 export default function MessageWindow() {
-  return windowParams().get("archive") ? <ArchiveMessageWindow /> : <MailMessageWindow />;
+  const p = windowParams();
+  return p.get("archive") || p.get("eml") ? <ArchiveMessageWindow /> : <MailMessageWindow />;
 }
 
 function MailMessageWindow() {
