@@ -3,7 +3,7 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
-## Unreleased
+## 1.24.19 — 2026-12-02
 - **Open .eml files**: double-click an e-mail message file (.eml) in Explorer, or use
   **File › Open › Message File (.eml)…**, and it opens in a ClassicMail message window: sender,
   recipients, pictures, attachments (Open, Save As, Save All), Print, Message Options (the Internet
