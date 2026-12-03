@@ -6,7 +6,7 @@
 //! Privacy: only the conversation the user right-clicked, and that person's own recent e-mails,
 //! are sent.
 //!
-//! The contact window's Show › AI Analysis (`ai.analyseContact`): the AI reads the user's e-mails
+//! The contact window's Options › AI Analysis (`ai.analyseContact`): the AI reads the user's e-mails
 //! with the person — Gmail is searched for them first, so older mail not synced yet counts — and
 //! writes a few lines for the Notes: who they are, what they do, how they know the user.
 

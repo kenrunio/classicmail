@@ -3,6 +3,9 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## 1.24.24 — 2026-12-03
+- **AI Analysis** moved from the contact window's **Show** group to **Options**.
+
 ## 1.24.23 — 2026-12-03
 - **AI Analysis** in the contact window (**Show › AI Analysis**): the AI reads your e-mails with
   the person (Gmail is searched too, so older mail that isn't downloaded yet counts) and adds a

@@ -317,7 +317,7 @@ export default function ContactWindow() {
     getCurrentWebviewWindow().destroy();
   }
 
-  /** Show › AI Analysis: the AI reads the user's e-mails with this person (Gmail is searched for
+  /** Options › AI Analysis: the AI reads the user's e-mails with this person (Gmail is searched for
    *  older ones too) and its summary is added to Notes, unsaved, for the user to check. */
   async function aiAnalysis() {
     const c = fromForm(formRef.current);
@@ -509,13 +509,6 @@ export default function ContactWindow() {
               <RibbonStack>
                 <RibbonSmall icon="table" label="All Fields" pressed={page === "all"} onClick={() => setPage("all")} />
               </RibbonStack>
-              <RibbonBig
-                icon="contact-ai"
-                label="AI Analysis"
-                onClick={aiAnalysis}
-                disabled={aiNote === "reading" || aiNote === "analysing"}
-                title="Read your e-mails with this person and write in Notes who they are and how you know them (AI)"
-              />
             </>
           ),
         },
@@ -546,6 +539,13 @@ export default function ContactWindow() {
                   { label: "Change Picture...", disabled: !preview.photoUrl, onClick: pickPicture },
                   { label: "Remove Picture", disabled: true },
                 ]}
+              />
+              <RibbonBig
+                icon="contact-ai"
+                label="AI Analysis"
+                onClick={aiAnalysis}
+                disabled={aiNote === "reading" || aiNote === "analysing"}
+                title="Read your e-mails with this person and write in Notes who they are and how you know them (AI)"
               />
               <RibbonStack>
                 <RibbonSmall icon="categorize" label="Categorize" disabled />
