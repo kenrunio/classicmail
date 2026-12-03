@@ -3,7 +3,7 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
-## Unreleased
+## 1.24.20 — 2026-12-03
 - **Meeting e-mails come from your mailbox, like Outlook**: invitations, updates and cancellations
   for meetings you organise are now sent by ClassicMail from your own mail account, so they appear
   in **Sent Items**. One e-mail per change goes to all guests (required on To, optional on Cc);
