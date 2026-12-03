@@ -690,6 +690,7 @@ fn enqueue_patch(tx: &Connection, before: &EventRow, after: &EventRow, cal: &Cal
     }
     // a full update from my own mailbox (sync.rs): Google no longer tells the people taken off
     let own = mode == "all"
+        && notices_from_mailbox(tx)
         && after.organizer_self
         && after
             .organizer_email
@@ -700,6 +701,12 @@ fn enqueue_patch(tx: &Connection, before: &EventRow, after: &EventRow, cal: &Cal
         pending::enqueue(tx, after.account_id, sync::DOMAIN, "cancel", &sync::CancelOp { event_id: after.id, people })?;
     }
     Ok(())
+}
+
+/// Meeting invitations, updates and cancellations I organise: sent by ClassicMail from my mailbox
+/// (on, the default — they are in Sent Items, as in Outlook) or by Google Calendar (off).
+pub(crate) fn notices_from_mailbox(c: &Connection) -> bool {
+    crate::db::util::get_setting::<bool>(c, "calendar.noticesFromMailbox").ok().flatten().unwrap_or(true)
 }
 
 fn default_calendar(c: &Connection) -> anyhow::Result<CalRow> {

@@ -40,6 +40,8 @@ export const SETTING_DEFAULTS = {
   /** Schedule with AI (src-tauri/src/ai/schedule): the video links and the notes template ({call link} = the link; other {…} filled by AI) */
   "calendar.callLink": "",
   "calendar.backupCallLink": "",
+  /** meeting e-mails I organise: from my mailbox (in Sent Items, like Outlook), or Google sends them */
+  "calendar.noticesFromMailbox": true,
   "calendar.meetingNotesTemplate": "{call link}\n\nCall between {attendees with their positions and companies}.",
   "calendar.weekStartsOn": 0,
   "calendar.defaultReminderMinutes": 15,

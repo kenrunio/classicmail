@@ -210,6 +210,11 @@ async fn store_pushed(ctx: &AppCtx, mut row: EventRow, cal: CalRow, ev: Event, e
 /// A meeting I organise from this account's own mailbox (not a shared or group calendar): Google
 /// is told not to e-mail the guests, and ClassicMail sends the invitation, update or cancellation
 /// from my mailbox instead — so it is in Sent Items, as in Outlook.
+/// Off in Options (calendar.noticesFromMailbox): Google e-mails the guests, as before.
+async fn from_mailbox(ctx: &Arc<AppCtx>) -> bool {
+    ctx.db.read(|c| Ok(super::notices_from_mailbox(c))).await.unwrap_or(true)
+}
+
 fn own_mail(row: &EventRow, api: &Api) -> bool {
     row.organizer_self && row.organizer_email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&api.email))
 }
@@ -238,7 +243,7 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
                 return Ok(());
             }
             let send = p.send_updates.as_deref().unwrap_or("none");
-            let own = send == "all" && own_mail(&row, api);
+            let own = send == "all" && own_mail(&row, api) && from_mailbox(ctx).await;
             let mut body = row.to_google(&cal);
             if let Some(uid) = &row.ical_uid {
                 body["iCalUID"] = json!(uid);
@@ -266,7 +271,7 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
             } else {
                 row.to_google(&cal)
             };
-            let own = send == "all" && p.what == "all" && own_mail(&row, api);
+            let own = send == "all" && p.what == "all" && own_mail(&row, api) && from_mailbox(ctx).await;
             let ev = gcal::patch_event(api, &cal.gcal_id, &gid, body, if own { "none" } else { send }).await?;
             let tz = cal.tz();
             store_pushed(ctx, row, cal, ev.clone(), api.email.clone()).await?;
@@ -302,7 +307,7 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
         "delete" => {
             let p: DeleteOp = op.payload()?;
             let send = p.send_updates.as_deref().unwrap_or("none");
-            if send == "all" {
+            if send == "all" && from_mailbox(ctx).await {
                 // the meeting as Google has it, for the cancellation (the local row is gone)
                 if let Ok(ev) = gcal::get_event(api, &p.calendar_gcal_id, &p.gcal_id).await {
                     let mine = ev.organizer.as_ref().and_then(|o| o.email.as_deref()).is_some_and(|e| e.eq_ignore_ascii_case(&api.email));

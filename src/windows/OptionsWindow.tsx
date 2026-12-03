@@ -333,6 +333,17 @@ function Preferences({ values, set }: Props) {
             <span>minutes</span>
           </span>
         </div>
+        <div className="cm-opt-row" title="Invitations, updates and cancellations for meetings you organise">
+          <span style={{ whiteSpace: "nowrap" }}>Send meeting invitations:</span>
+          <select
+            className="cm-input"
+            value={values["calendar.noticesFromMailbox"] ? "mailbox" : "google"}
+            onChange={(e) => set("calendar.noticesFromMailbox", e.target.value === "mailbox")}
+          >
+            <option value="mailbox">From my mailbox (kept in Sent Items, like Outlook)</option>
+            <option value="google">From Google Calendar</option>
+          </select>
+        </div>
         <div className="cm-opt-row" title="Schedule with AI puts this link in the meeting">
           <span style={{ whiteSpace: "nowrap" }}>Video call link:</span>
           <SettingText

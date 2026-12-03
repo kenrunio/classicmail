@@ -1048,6 +1048,33 @@ async fn meeting_mail_goes_from_my_mailbox() {
     assert!(!modes.is_empty() && modes.iter().all(|m| m == "none"), "{modes:?}");
 }
 
+/// Options › Send meeting invitations: From Google Calendar — Google mails the guests, as before.
+#[tokio::test]
+async fn meeting_mail_can_be_left_to_google() {
+    let (ctx, _g, a) = setup().await;
+    ctx.db.write(|c| crate::db::util::set_setting(c, "calendar.noticesFromMailbox", &false)).await.unwrap();
+    sync(&ctx, a).await;
+    let start = now() + 6 * 24 * HOUR;
+    let sarah = json!({ "email": "sarah.cohen@harborcap.example", "name": "Sarah Cohen" });
+    let d = call(
+        &ctx,
+        "calendar.createEvent",
+        json!({ "summary": "Google sends", "start": start, "end": start + HOUR, "attendees": [sarah], "sendUpdates": true }),
+    )
+    .await;
+    sync(&ctx, a).await;
+    call(&ctx, "calendar.updateEvent", json!({ "id": d["id"], "start": start + HOUR, "end": start + 2 * HOUR, "sendUpdates": true })).await;
+    sync(&ctx, a).await;
+    call(&ctx, "calendar.deleteEvent", json!({ "id": d["id"], "sendUpdates": true })).await;
+    sync(&ctx, a).await;
+    let api = ctx.api(a).await.unwrap();
+    let mail = api.gmail_list(Some("subject:\"Google sends\""), &["SENT"], None, 50, false).await.unwrap().messages;
+    assert!(mail.is_empty(), "nothing sent from my mailbox");
+    let base = ctx.fake_base().await.unwrap();
+    let modes: Vec<String> = reqwest::get(format!("{base}/x-fake/send-updates")).await.unwrap().json().await.unwrap();
+    assert_eq!(modes, ["all", "all", "all"], "Google told to mail the guests on create, update and delete");
+}
+
 /// Saved without sending: nobody is mailed, by Google or by me.
 #[tokio::test]
 async fn meeting_saved_without_sending_mails_nobody() {

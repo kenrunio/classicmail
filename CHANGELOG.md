@@ -10,7 +10,8 @@ What changed in each ClassicMail version, newest first. Installers are built wit
   Google no longer sends its own copies. Guests on Google Calendar still see changes on their
   calendar straight away. If an e-mail can't be sent, ClassicMail says so and the change itself is
   kept (Responses › Resend Invitation sends it again). Meetings on shared or group calendars are
-  still mailed by Google.
+  still mailed by Google. To go back to Google sending them, choose **Options › Calendar › Send
+  meeting invitations › From Google Calendar**.
 - **Video Call** (new group in the Appointment / Meeting window, after Attendees): **Add Video Call**
   puts your video call link in the Location and at the top of the notes. When another meeting uses
   that link at the same time, or right before or after it (the gap set in Tools › Options ›
