@@ -387,7 +387,14 @@ fn new_id(n: u64) -> String {
     s
 }
 
-async fn insert_event(State(s): State<Shared>, User(email): User, Path(cal): Path<String>, Json(body): Json<Value>) -> Response {
+async fn insert_event(
+    State(s): State<Shared>,
+    User(email): User,
+    Path(cal): Path<String>,
+    Query(q): Q,
+    Json(body): Json<Value>,
+) -> Response {
+    s.with(|st| st.calendar_send_updates.push(q.get("sendUpdates").cloned().unwrap_or_default()));
     let mut ev: Event = match serde_json::from_value(body) {
         Ok(e) => e,
         Err(e) => return error(400, &format!("Invalid event: {e}"), "invalid"),
@@ -455,8 +462,10 @@ async fn patch_event(
     State(s): State<Shared>,
     User(email): User,
     Path((cal, id)): Path<(String, String)>,
+    Query(q): Q,
     Json(body): Json<Value>,
 ) -> Response {
+    s.with(|st| st.calendar_send_updates.push(q.get("sendUpdates").cloned().unwrap_or_default()));
     update_event(s, email, cal, id, body, false)
 }
 
@@ -637,7 +646,8 @@ async fn move_event(State(s): State<Shared>, User(email): User, Path((cal, id)):
     })
 }
 
-async fn delete_event(State(s): State<Shared>, User(email): User, Path((cal, id)): Path<(String, String)>) -> Response {
+async fn delete_event(State(s): State<Shared>, User(email): User, Path((cal, id)): Path<(String, String)>, Query(q): Q) -> Response {
+    s.with(|st| st.calendar_send_updates.push(q.get("sendUpdates").cloned().unwrap_or_default()));
     s.with(|st| {
         let n = st.next();
         let u = st.user(&email);

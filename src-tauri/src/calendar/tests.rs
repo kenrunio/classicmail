@@ -525,7 +525,8 @@ async fn adding_someone_invites_just_them() {
     assert!(text.contains("To: \"Noa Shapiro\"") || text.contains("To: Noa Shapiro"), "to Noa: {}", &text[..400.min(text.len())]);
     let after = call(&ctx, "calendar.getEvent", json!({ "id": d["id"] })).await;
     assert!(after["attendees"].as_array().unwrap().iter().any(|x| x["email"] == "noa@oriontech.example"));
-    // a new time with someone added: an update for everyone (Google's), nothing from us
+    // a new time with someone added: one update to everyone, from my mailbox (in Sent, like
+    // Outlook); Google is told to mail nobody
     let third = json!({ "email": "dana@orbit.example", "name": "Dana Levi" });
     call(
         &ctx,
@@ -534,7 +535,16 @@ async fn adding_someone_invites_just_them() {
     )
     .await;
     sync(&ctx, a).await;
-    assert_eq!(invitations().await.len(), n0 + 1);
+    let updates = api.gmail_list(Some("subject:\"Updated invitation\""), &["SENT"], None, 50, false).await.unwrap().messages;
+    assert_eq!(updates.len(), 1, "one update e-mail");
+    let m = api.gmail_get(&updates[0].id, "raw", &[]).await.unwrap();
+    let raw =
+        base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, m.raw.unwrap_or_default().trim_end_matches('=')).unwrap();
+    let text = String::from_utf8_lossy(&raw);
+    for who in ["sarah.cohen@harborcap.example", "noa@oriontech.example", "dana@orbit.example"] {
+        assert!(text.contains(who), "the update goes to {who}");
+    }
+    assert!(text.contains("METHOD:REQUEST"));
 }
 
 /// Someone taken off a sent meeting: only they get a cancellation (Google would mail every guest
@@ -981,4 +991,119 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
         call(&ctx, "calendar.respondToInvite", json!({ "accountId": a, "icalUid": "nope@x", "response": "declined", "messageId": msg2 }))
             .await;
     assert!(r["eventId"].is_null());
+}
+
+/// A meeting I organise, from invitation to cancellation: Google is told to mail nobody, and each
+/// step goes out as one e-mail to every guest from my mailbox (in Sent, like Outlook) — required
+/// guests on To, optional ones on Cc.
+#[tokio::test]
+async fn meeting_mail_goes_from_my_mailbox() {
+    let (ctx, _g, a) = setup().await;
+    sync(&ctx, a).await;
+    let start = now() + 6 * 24 * HOUR;
+    let sarah = json!({ "email": "sarah.cohen@harborcap.example", "name": "Sarah Cohen" });
+    let noa = json!({ "email": "noa@oriontech.example", "name": "Noa Shapiro", "optional": true });
+    let d = call(
+        &ctx,
+        "calendar.createEvent",
+        json!({ "summary": "Board prep", "start": start, "end": start + HOUR, "attendees": [sarah, noa], "sendUpdates": true }),
+    )
+    .await;
+    sync(&ctx, a).await;
+    let api = ctx.api(a).await.unwrap();
+    let raw_of = |id: String| {
+        let api = api.clone();
+        async move {
+            let m = api.gmail_get(&id, "raw", &[]).await.unwrap();
+            let b =
+                base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, m.raw.unwrap_or_default().trim_end_matches('='))
+                    .unwrap();
+            String::from_utf8_lossy(&b).into_owned()
+        }
+    };
+    let sent = |q: &'static str| {
+        let api = api.clone();
+        async move { api.gmail_list(Some(q), &["SENT"], None, 50, false).await.unwrap().messages }
+    };
+    let inv = sent("subject:\"Invitation: Board prep\"").await;
+    assert_eq!(inv.len(), 1, "one invitation e-mail");
+    let text = raw_of(inv[0].id.clone()).await;
+    let head = &text[..text.find("\r\n\r\n").unwrap_or(text.len())];
+    assert!(head.contains("To: \"Sarah Cohen\" <sarah.cohen@harborcap.example>") || head.contains("To: Sarah Cohen"), "{head}");
+    assert!(head.contains("Cc:") && head.contains("noa@oriontech.example"), "optional guest on Cc: {head}");
+    assert!(text.contains("METHOD:REQUEST"));
+
+    // cancel it
+    call(&ctx, "calendar.deleteEvent", json!({ "id": d["id"], "sendUpdates": true })).await;
+    sync(&ctx, a).await;
+    let cancel = sent("subject:\"Canceled: Board prep\"").await;
+    assert_eq!(cancel.len(), 1, "one cancellation e-mail");
+    let text = raw_of(cancel[0].id.clone()).await;
+    assert!(text.contains("METHOD:CANCEL") && text.contains("STATUS:CANCELLED"));
+    assert!(text.contains("sarah.cohen@harborcap.example") && text.contains("noa@oriontech.example"));
+
+    // Google was never asked to mail the guests
+    let base = ctx.fake_base().await.unwrap();
+    let modes: Vec<String> = reqwest::get(format!("{base}/x-fake/send-updates")).await.unwrap().json().await.unwrap();
+    assert!(!modes.is_empty() && modes.iter().all(|m| m == "none"), "{modes:?}");
+}
+
+/// Saved without sending: nobody is mailed, by Google or by me.
+#[tokio::test]
+async fn meeting_saved_without_sending_mails_nobody() {
+    let (ctx, _g, a) = setup().await;
+    sync(&ctx, a).await;
+    let start = now() + 7 * 24 * HOUR;
+    let sarah = json!({ "email": "sarah.cohen@harborcap.example", "name": "Sarah Cohen" });
+    let d = call(
+        &ctx,
+        "calendar.createEvent",
+        json!({ "summary": "Quiet one", "start": start, "end": start + HOUR, "attendees": [sarah], "sendUpdates": false }),
+    )
+    .await;
+    sync(&ctx, a).await;
+    call(&ctx, "calendar.updateEvent", json!({ "id": d["id"], "summary": "Quiet one moved", "sendUpdates": false })).await;
+    sync(&ctx, a).await;
+    let api = ctx.api(a).await.unwrap();
+    let mail = api.gmail_list(Some("subject:Quiet"), &["SENT"], None, 50, false).await.unwrap().messages;
+    assert!(mail.is_empty(), "nothing sent");
+}
+
+/// One occurrence of a repeating meeting cancelled: the cancellation names that occurrence
+/// (RECURRENCE-ID), so guests' calendars drop just that date.
+#[tokio::test]
+async fn cancelling_one_occurrence_mails_that_occurrence() {
+    let (ctx, _g, a) = setup().await;
+    sync(&ctx, a).await;
+    let start = now() + 3 * 24 * HOUR;
+    let sarah = json!({ "email": "sarah.cohen@harborcap.example", "name": "Sarah Cohen" });
+    call(
+        &ctx,
+        "calendar.createEvent",
+        json!({ "summary": "Weekly sync", "start": start, "end": start + HOUR, "attendees": [sarah],
+                "recurrence": ["RRULE:FREQ=WEEKLY;COUNT=4"], "sendUpdates": true }),
+    )
+    .await;
+    sync(&ctx, a).await;
+    let second: i64 = ctx
+        .db
+        .read(|c| {
+            Ok(c.query_row(
+                "SELECT id FROM events WHERE summary='Weekly sync' AND is_master=0 ORDER BY start_ms LIMIT 1 OFFSET 1",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    call(&ctx, "calendar.deleteEvent", json!({ "id": second, "scope": "occurrence", "sendUpdates": true })).await;
+    sync(&ctx, a).await;
+    let api = ctx.api(a).await.unwrap();
+    let m = api.gmail_list(Some("subject:\"Canceled: Weekly sync\""), &["SENT"], None, 50, false).await.unwrap().messages;
+    assert_eq!(m.len(), 1, "one cancellation");
+    let raw = api.gmail_get(&m[0].id, "raw", &[]).await.unwrap().raw.unwrap_or_default();
+    let b = base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, raw.trim_end_matches('=')).unwrap();
+    let text = String::from_utf8_lossy(&b);
+    assert!(text.contains("RECURRENCE-ID"), "names the occurrence");
+    assert!(!text.contains("RRULE"), "not the whole series");
 }

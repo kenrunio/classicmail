@@ -34,6 +34,9 @@ pub struct FakeState {
     pub users: BTreeMap<String, UserData>,
     /// monotonically increasing counter used for ids / history ids / etags
     pub counter: u64,
+    /// `sendUpdates` of each calendar insert / patch / delete, in order (tests: who Google mails)
+    #[serde(default, skip)]
+    pub calendar_send_updates: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -224,6 +227,8 @@ pub fn router(server: Shared) -> Router {
         .route("/userinfo", get(userinfo))
         // not Google: queue failures for the next matching requests (tests)
         .route("/x-fake/faults", post(add_faults))
+        // not Google: the sendUpdates of each calendar change so far (tests: who Google mails)
+        .route("/x-fake/send-updates", get(|State(s): State<Shared>| async move { Json(s.state.lock().calendar_send_updates.clone()) }))
         .layer(axum::middleware::from_fn_with_state(server.clone(), inject_faults))
         .with_state(server)
 }

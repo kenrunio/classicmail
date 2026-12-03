@@ -251,7 +251,8 @@ fn when_text(ev: &Event, tz: Tz, series: Option<&str>) -> String {
 /// text/calendar part mail programs show as an invitation) and the same as an .ics attachment.
 fn calendar_message(
     organizer: (&str, &str),
-    to: (&str, &str),
+    to: &[(String, String)],
+    cc: &[(String, String)],
     subject: String,
     text: String,
     html: String,
@@ -274,12 +275,13 @@ fn calendar_message(
             MimePart::new(ContentType::new("application/ics").attribute("name", file), ics).attachment(file),
         ],
     );
-    let msg = MessageBuilder::new()
-        .from((organizer.1.to_string(), organizer.0.to_string()))
-        .to((to.1.to_string(), to.0.to_string()))
-        .subject(subject)
-        .message_id(MessageId::new(crate::mail::compose::mime::new_message_id(organizer.0)))
-        .body(body);
+    // (address, name) → mail-builder's (name, address)
+    let list = |v: &[(String, String)]| v.iter().map(|(e, n)| (n.clone(), e.clone())).collect::<Vec<(String, String)>>();
+    let mut msg = MessageBuilder::new().from((organizer.1.to_string(), organizer.0.to_string())).to(list(to));
+    if !cc.is_empty() {
+        msg = msg.cc(list(cc));
+    }
+    let msg = msg.subject(subject).message_id(MessageId::new(crate::mail::compose::mime::new_message_id(organizer.0))).body(body);
     Ok(msg.write_to_vec()?)
 }
 
@@ -301,7 +303,7 @@ pub fn cancel_message(ev: &Event, organizer: (&str, &str), to: &Person, tz: Tz, 
         if place.is_empty() { String::new() } else { format!("<br>Where: {}", escape_html(&place)) },
     );
     let name = to.name.clone().unwrap_or_default();
-    calendar_message(organizer, (&to.email, &name), format!("Canceled: {summary} @ {when}"), text, html, ics, "CANCEL")
+    calendar_message(organizer, &[(to.email.clone(), name)], &[], format!("Canceled: {summary} @ {when}"), text, html, ics, "CANCEL")
 }
 
 /// The invitation e-mail to one attendee: a short text / HTML summary, and the request itself
@@ -339,7 +341,91 @@ pub fn invite_message(
     );
     // "Invitation: Weekly call @ every Tuesday effective 5/3/2024 from 17:00 to 17:30 (Asia/Jerusalem)"
     let subject = format!("Invitation: {summary} @ {}", when.strip_prefix("Occurs ").unwrap_or(&when));
-    calendar_message(organizer, to, subject, text, html, ics, "REQUEST")
+    calendar_message(organizer, &[(to.0.to_string(), to.1.to_string())], &[], subject, text, html, ics, "REQUEST")
+}
+
+/// What a meeting e-mail to every guest says (Outlook's meeting request, update, cancellation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    Invitation,
+    Update,
+    Cancel,
+}
+
+/// The guests a notice goes to: required ones on To, optional ones on Cc (not me, not rooms).
+fn notice_recipients(ev: &Event, organizer: &str) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    let (mut to, mut cc) = (vec![], vec![]);
+    for a in ev.attendees.iter().flatten() {
+        if a.resource == Some(true) || a.organizer == Some(true) || a.is_self == Some(true) || a.email.eq_ignore_ascii_case(organizer) {
+            continue;
+        }
+        let who = (a.email.clone(), a.display_name.clone().unwrap_or_default());
+        if a.optional == Some(true) { cc.push(who) } else { to.push(who) }
+    }
+    (to, cc)
+}
+
+/// One e-mail about the meeting to all its guests, from the organizer's mailbox (so it is in Sent
+/// Items, as in Outlook). None when the meeting has no guests.
+pub fn notice_message(
+    ev: &Event,
+    organizer: (&str, &str),
+    notice: Notice,
+    tz: Tz,
+    now: DateTime<Utc>,
+    series: Option<&str>,
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let (to, cc) = notice_recipients(ev, organizer.0);
+    if to.is_empty() && cc.is_empty() {
+        return Ok(None);
+    }
+    let summary = ev.summary.clone().unwrap_or_default();
+    let when = when_text(ev, tz, series);
+    let place = ev.location.clone().unwrap_or_default();
+    let (verb, prefix, method, ics) = match notice {
+        Notice::Invitation => ("has invited you to", "Invitation", "REQUEST", request_ics(ev, organizer, now)?),
+        Notice::Update => ("has updated", "Updated invitation", "REQUEST", request_ics(ev, organizer, now)?),
+        Notice::Cancel => {
+            let people: Vec<Person> = to
+                .iter()
+                .map(|(e, n)| Person { email: e.clone(), name: Some(n.clone()), optional: None })
+                .chain(cc.iter().map(|(e, n)| Person { email: e.clone(), name: Some(n.clone()), optional: Some(true) }))
+                .collect();
+            ("has canceled", "Canceled", "CANCEL", cancel_ics(ev, organizer, now, &people)?)
+        }
+    };
+    let notes = if notice == Notice::Cancel { String::new() } else { description(ev) };
+    let mut text = format!("{} {verb} the following meeting.\n\n{summary}\nWhen: {when}\n", organizer.1);
+    if !place.is_empty() {
+        text.push_str(&format!("Where: {place}\n"));
+    }
+    if !notes.is_empty() {
+        text.push_str(&format!("\n{notes}\n"));
+    }
+    if notice != Notice::Cancel {
+        text.push_str("\nPlease respond to this invitation in your calendar.\n");
+    }
+    let html = format!(
+        "<div style=\"font-family:Calibri,sans-serif;font-size:11pt\"><p>{} {verb} the following meeting.</p><p><b>{}</b><br>When: {}{}</p>{}{}</div>",
+        escape_html(organizer.1),
+        escape_html(&summary),
+        escape_html(&when),
+        if place.is_empty() { String::new() } else { format!("<br>Where: {}", escape_html(&place)) },
+        if notes.is_empty() { String::new() } else { format!("<p>{}</p>", escape_html(&notes).replace('\n', "<br>")) },
+        if notice == Notice::Cancel { "" } else { "<p>Please respond to this invitation in your calendar.</p>" },
+    );
+    let subject = format!("{prefix}: {summary} @ {}", when.strip_prefix("Occurs ").unwrap_or(&when));
+    Ok(Some(calendar_message(organizer, &to, &cc, subject, text, html, ics, method)?))
+}
+
+/// Send `notice` about the meeting as Google now has it, from the account's mailbox. Returns how
+/// many people it went to.
+pub(crate) async fn send_notice(api: &crate::google::Api, ev: &Event, name: &str, tz: Tz, notice: Notice) -> anyhow::Result<usize> {
+    let organizer = ev.organizer.as_ref().and_then(|o| o.email.clone()).unwrap_or_else(|| api.email.clone());
+    let Some(raw) = notice_message(ev, (&organizer, name), notice, tz, crate::clock::now(), None)? else { return Ok(0) };
+    api.gmail_send(&raw, None).await?;
+    let (to, cc) = notice_recipients(ev, &organizer);
+    Ok(to.len() + cc.len())
 }
 
 #[derive(Deserialize)]

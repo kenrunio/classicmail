@@ -207,6 +207,28 @@ async fn store_pushed(ctx: &AppCtx, mut row: EventRow, cal: CalRow, ev: Event, e
         .await
 }
 
+/// A meeting I organise from this account's own mailbox (not a shared or group calendar): Google
+/// is told not to e-mail the guests, and ClassicMail sends the invitation, update or cancellation
+/// from my mailbox instead — so it is in Sent Items, as in Outlook.
+fn own_mail(row: &EventRow, api: &Api) -> bool {
+    row.organizer_self && row.organizer_email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(&api.email))
+}
+
+/// Mail the guests about the meeting as Google now has it. A failure is told to the user, not
+/// retried: the change itself is saved, and a retry could mail some guests twice.
+async fn notify(ctx: &Arc<AppCtx>, api: &Api, ev: &Event, tz: chrono_tz::Tz, notice: super::invite::Notice) {
+    let account_id = api.account_id;
+    let name = ctx.db.read(move |c| super::account_identity(c, account_id).map(|(_, n)| n)).await.unwrap_or_default();
+    let summary = ev.summary.clone().unwrap_or_default();
+    match super::invite::send_notice(api, ev, &name, tz, notice).await {
+        Ok(n) => log::info!("calendar: e-mailed {notice:?} to {n} guest(s) from {}", api.email),
+        Err(e) => {
+            log::warn!("calendar: e-mailing {notice:?} failed: {}", crate::logging::err(&e));
+            ctx.events.emit("calendar.noticeFailed", json!({ "summary": summary, "error": e.to_string() }));
+        }
+    }
+}
+
 async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result<()> {
     match op.kind.as_str() {
         "create" => {
@@ -216,12 +238,18 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
                 return Ok(());
             }
             let send = p.send_updates.as_deref().unwrap_or("none");
+            let own = send == "all" && own_mail(&row, api);
             let mut body = row.to_google(&cal);
             if let Some(uid) = &row.ical_uid {
                 body["iCalUID"] = json!(uid);
             }
-            let ev = gcal::insert_event(api, &cal.gcal_id, body, send).await?;
-            store_pushed(ctx, row, cal, ev, api.email.clone()).await
+            let ev = gcal::insert_event(api, &cal.gcal_id, body, if own { "none" } else { send }).await?;
+            let tz = cal.tz();
+            store_pushed(ctx, row, cal, ev.clone(), api.email.clone()).await?;
+            if own {
+                notify(ctx, api, &ev, tz, super::invite::Notice::Invitation).await;
+            }
+            Ok(())
         }
         "patch" => {
             let p: PatchOp = op.payload()?;
@@ -238,8 +266,14 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
             } else {
                 row.to_google(&cal)
             };
-            let ev = gcal::patch_event(api, &cal.gcal_id, &gid, body, send).await?;
-            store_pushed(ctx, row, cal, ev, api.email.clone()).await
+            let own = send == "all" && p.what == "all" && own_mail(&row, api);
+            let ev = gcal::patch_event(api, &cal.gcal_id, &gid, body, if own { "none" } else { send }).await?;
+            let tz = cal.tz();
+            store_pushed(ctx, row, cal, ev.clone(), api.email.clone()).await?;
+            if own {
+                notify(ctx, api, &ev, tz, super::invite::Notice::Update).await;
+            }
+            Ok(())
         }
         "move" => {
             // events.move to another calendar of the same account (the row already points there)
@@ -267,7 +301,36 @@ async fn push_one(ctx: &Arc<AppCtx>, api: &Api, op: PendingOp) -> anyhow::Result
         }
         "delete" => {
             let p: DeleteOp = op.payload()?;
-            gcal::delete_event(api, &p.calendar_gcal_id, &p.gcal_id, p.send_updates.as_deref().unwrap_or("none")).await
+            let send = p.send_updates.as_deref().unwrap_or("none");
+            if send == "all" {
+                // the meeting as Google has it, for the cancellation (the local row is gone)
+                if let Ok(ev) = gcal::get_event(api, &p.calendar_gcal_id, &p.gcal_id).await {
+                    let mine = ev.organizer.as_ref().and_then(|o| o.email.as_deref()).is_some_and(|e| e.eq_ignore_ascii_case(&api.email));
+                    if mine {
+                        gcal::delete_event(api, &p.calendar_gcal_id, &p.gcal_id, "none").await?;
+                        // already cancelled before (a retry after a lost response): told then
+                        if ev.status.as_deref() != Some("cancelled") {
+                            let (acct, cal_gid) = (api.account_id, p.calendar_gcal_id.clone());
+                            let tz = ctx
+                                .db
+                                .read(move |c| {
+                                    Ok(c.query_row(
+                                        "SELECT * FROM calendars WHERE account_id=?1 AND gcal_id=?2",
+                                        params![acct, cal_gid],
+                                        CalRow::from_row,
+                                    )
+                                    .optional()?
+                                    .map(|c| c.tz()))
+                                })
+                                .await?
+                                .unwrap_or(chrono_tz::UTC);
+                            notify(ctx, api, &ev, tz, super::invite::Notice::Cancel).await;
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+            gcal::delete_event(api, &p.calendar_gcal_id, &p.gcal_id, send).await
         }
         "invite" => {
             // after its patch (ops run in order), so Google has them on the guest list

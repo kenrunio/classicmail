@@ -688,7 +688,14 @@ fn enqueue_patch(tx: &Connection, before: &EventRow, after: &EventRow, cal: &Cal
     if just_them && !added.is_empty() {
         pending::enqueue(tx, after.account_id, sync::DOMAIN, "invite", &sync::InviteOp { event_id: after.id, emails: added })?;
     }
-    if just_them && !removed.is_empty() {
+    // a full update from my own mailbox (sync.rs): Google no longer tells the people taken off
+    let own = mode == "all"
+        && after.organizer_self
+        && after
+            .organizer_email
+            .as_deref()
+            .is_some_and(|e| account_identity(tx, after.account_id).is_ok_and(|(me, _)| me.eq_ignore_ascii_case(e)));
+    if (just_them || own) && !removed.is_empty() {
         let people = removed.into_iter().map(|a| sync::Person { email: a.email, name: a.display_name, optional: a.optional }).collect();
         pending::enqueue(tx, after.account_id, sync::DOMAIN, "cancel", &sync::CancelOp { event_id: after.id, people })?;
     }

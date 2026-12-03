@@ -4,6 +4,13 @@ What changed in each ClassicMail version, newest first. Installers are built wit
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
 ## Unreleased
+- **Meeting e-mails come from your mailbox, like Outlook**: invitations, updates and cancellations
+  for meetings you organise are now sent by ClassicMail from your own mail account, so they appear
+  in **Sent Items**. One e-mail per change goes to all guests (required on To, optional on Cc);
+  Google no longer sends its own copies. Guests on Google Calendar still see changes on their
+  calendar straight away. If an e-mail can't be sent, ClassicMail says so and the change itself is
+  kept (Responses › Resend Invitation sends it again). Meetings on shared or group calendars are
+  still mailed by Google.
 - **Video Call** (new group in the Appointment / Meeting window, after Attendees): **Add Video Call**
   puts your video call link in the Location and at the top of the notes. When another meeting uses
   that link at the same time, or right before or after it (the gap set in Tools › Options ›

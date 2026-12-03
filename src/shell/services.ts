@@ -57,6 +57,17 @@ export function startDesktopServices(): () => void {
       if (e.kind === "ui.action" && e.action === "new-mail") newMail();
       if (e.kind === "mail.mapiPending") openMapiMessages();
       if (e.kind === "eml.pending") openPendingEml();
+      // a meeting change was saved but its e-mail to the guests didn't go (src-tauri/src/calendar/sync.rs)
+      if (e.kind === "calendar.noticeFailed")
+        void import("../ui").then(({ alertBox }) =>
+          alertBox(
+            `"${String(e.summary || "(no subject)")}" was saved, but the e-mail to its guests could not be sent: ${String(e.error)}
+
+Open the meeting and use Responses › Resend Invitation to send it.`,
+            "Meeting Update Not Sent",
+            "warning",
+          ),
+        );
       if (e.kind === "mail.newMail") schedule(true);
       else if (e.kind === "mail.changed") schedule(false);
     }),
