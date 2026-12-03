@@ -205,7 +205,7 @@ export const contactsApi = {
   /** contacts with the same first and last name and one of these phone numbers */
   findSamePerson: (givenName: string, familyName: string, phones: string[]) => rpc<ContactCard[]>("contacts.findSamePerson", { givenName, familyName, phones }),
   analyse: (emails: string[], name: string) => rpc<ContactAnalysis>("ai.analyseContact", { emails, name }),
-  readFromMessage: (messageId: number, email: string, name: string) => rpc<ContactGuess>("ai.readContact", { messageId, email, name }),
+  readFromMessage: (messageId: number | null, email: string, name: string) => rpc<ContactGuess>("ai.readContact", { messageId, email, name }),
   search: (query: string, limit = 50) => rpc<Contact[]>("contacts.search", { query, limit }),
 };
 

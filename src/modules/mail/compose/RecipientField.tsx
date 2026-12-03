@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { alertBox, contextMenu, keyOf } from "../../../ui";
 import { type Addr, type Suggestion, composeApi, formatAddr, isValidEmail, parseAddresses, suggestRecipients } from "../../../api/mailCompose";
 import { NAMES_MIME, addrsClipText, clickSelect, copyText, span } from "../addrClip";
+import { addOrEditContact } from "../../contacts/actions";
 import type { GroupHooks } from "./usualGroup";
 
 /** The names being dragged out of a box in this window (a drop elsewhere decides move or copy). */
@@ -475,6 +476,13 @@ export const RecipientField = forwardRef<
                 { label: "Edit", disabled: idx.length > 1, onClick: () => editEntry(i) },
                 { label: "Remove", icon: "delete", shortcut: "Del", onClick: () => removeAt(idx) },
                 { label: "Select All", shortcut: "Ctrl+A", onClick: selectAll },
+                { type: "separator" as const },
+                {
+                  label: "Add/Edit Contact",
+                  icon: "contact",
+                  disabled: idx.length > 1 || !isValidEmail(r.email),
+                  onClick: () => void addOrEditContact({ email: r.email, name: r.name }),
+                },
               ];
             })}
           >

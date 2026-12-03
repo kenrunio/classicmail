@@ -52,7 +52,8 @@ people only mentioned), and never invent anything: leave a field empty (\"\") or
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Params {
-    message_id: i64,
+    #[serde(default)]
+    message_id: Option<i64>,
     email: String,
     #[serde(default)]
     name: String,
@@ -166,24 +167,39 @@ async fn read_rpc(ctx: Arc<AppCtx>, p: Params) -> anyhow::Result<ContactGuess> {
     if email.is_empty() {
         return Ok(ContactGuess::default());
     }
-    if let Err(e) = crate::mail::ensure_body(&ctx, p.message_id).await {
-        log::debug!("readContact: ensure_body({}): {}", p.message_id, crate::logging::err(&e));
-    }
-    let id = p.message_id;
+    // the person's own latest e-mails (their signature, when the conversation has none of theirs;
+    // all there is to read for a name in a meeting or a recipient)
     let em = email.clone();
+    let theirs: Vec<i64> = ctx
+        .db
+        .read(move |c| {
+            let mut st = c.prepare(
+                "SELECT id FROM messages WHERE lower(from_email)=?1 AND is_draft=0 AND location=0 ORDER BY COALESCE(sent_date, internal_date) DESC LIMIT ?2",
+            )?;
+            Ok(st.query_map(params![em, MAX_THEIRS + 20], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    let id = p.message_id;
+    let mut fetch: Vec<i64> = id.into_iter().collect();
+    fetch.extend(theirs.iter().filter(|t| Some(**t) != id).take(MAX_THEIRS as usize));
+    for mid in &fetch {
+        if let Err(e) = crate::mail::ensure_body(&ctx, *mid).await {
+            log::debug!("readContact: ensure_body({mid}): {}", crate::logging::err(&e));
+        }
+    }
     let text = ctx
         .db
         .read(move |c| {
-            let Some(src) = store::load_source(c, id)? else { return Ok(None) };
-            let older = crate::ai::schedule::chain::older_messages(c, &src)?;
-            let seen: Vec<i64> = std::iter::once(src.id).chain(older.iter().map(|m| m.id)).collect();
-            let mut s = crate::ai::schedule::chain::chain_text(&src, &older);
-            // the person's own latest e-mails (their signature, when this conversation has none of theirs)
-            let mut st = c.prepare(
-                "SELECT id FROM messages WHERE lower(from_email)=?1 AND is_draft=0 ORDER BY COALESCE(sent_date, internal_date) DESC LIMIT ?2",
-            )?;
-            let ids = st.query_map(params![em, MAX_THEIRS + seen.len() as i64], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
-            for mid in ids.into_iter().filter(|i| !seen.contains(i)).take(MAX_THEIRS as usize) {
+            let (mut s, seen) = match id {
+                Some(id) => {
+                    let Some(src) = store::load_source(c, id)? else { return Ok(None) };
+                    let older = crate::ai::schedule::chain::older_messages(c, &src)?;
+                    let seen: Vec<i64> = std::iter::once(src.id).chain(older.iter().map(|m| m.id)).collect();
+                    (crate::ai::schedule::chain::chain_text(&src, &older), seen)
+                }
+                None => (String::new(), Vec::new()),
+            };
+            for mid in theirs.into_iter().filter(|i| !seen.contains(i)).take(MAX_THEIRS as usize) {
                 if let Some(m) = store::load_source(c, mid)? {
                     s.push_str("\n\n----- Another e-mail from this person -----\n");
                     s.push_str(&thread_context(&m));
@@ -193,6 +209,9 @@ async fn read_rpc(ctx: Arc<AppCtx>, p: Params) -> anyhow::Result<ContactGuess> {
         })
         .await?
         .ok_or_else(|| crate::user_err!("not_found", "The message could not be found."))?;
+    if text.trim().is_empty() {
+        return Ok(ContactGuess::default());
+    }
     let prompt = json!({ "task": "contacts.read", "email": email, "name": p.name.trim(), "emails": text }).to_string();
     let opts = CompleteOpts { temperature: Some(0.0), timeout: std::time::Duration::from_secs(60), ..Default::default() };
     let g: ContactGuess = complete_json(&ctx, SYSTEM, &prompt, opts).await?;
@@ -273,7 +292,7 @@ async fn analyse_rpc(ctx: Arc<AppCtx>, p: AnalyseParams) -> anyhow::Result<Analy
     emails.sort();
     emails.dedup();
     if emails.is_empty() {
-        return Err(crate::user_err!("no_email", "The contact has no e-mail address to look for.").into());
+        return Err(crate::user_err!("no_email", "The contact has no e-mail address to look for."));
     }
     crate::ai::require_use(&ctx).await?;
     // Gmail first: older mail with the person that isn't in the local store yet is pulled in
@@ -336,7 +355,9 @@ async fn analyse_rpc(ctx: Arc<AppCtx>, p: AnalyseParams) -> anyhow::Result<Analy
             Ok(s.chars().take(ANALYSE_TEXT).collect::<String>())
         })
         .await?;
-    let date = |ms: Option<i64>| ms.and_then(chrono::DateTime::from_timestamp_millis).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
+    let date = |ms: Option<i64>| {
+        ms.and_then(chrono::DateTime::from_timestamp_millis).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default()
+    };
     let me: Vec<_> = accounts.iter().map(|a| json!({ "name": a.display_name, "email": a.email })).collect();
     let prompt = json!({
         "task": "contacts.analyse",
@@ -380,7 +401,8 @@ mod tests {
             .await
             .unwrap();
         let r = crate::rpc::build();
-        let a = r.call(ctx.clone(), "ai.analyseContact", json!({ "emails": [" sarah@harbor.example "], "name": "Sarah Cohen" })).await.unwrap();
+        let a =
+            r.call(ctx.clone(), "ai.analyseContact", json!({ "emails": [" sarah@harbor.example "], "name": "Sarah Cohen" })).await.unwrap();
         assert_eq!(a["messages"], 3, "{a}");
         assert_eq!(a["fromThem"], 2);
         assert_eq!(a["first"], 1_700_000_000_000i64);

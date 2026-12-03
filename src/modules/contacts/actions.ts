@@ -16,15 +16,16 @@ export function newContact(accountId?: number | null, extra: Record<string, stri
 }
 
 /** Right-click a message or an address › Add/Edit Contact: the contact with that e-mail address,
- *  else a new one with the name and address, the rest (phones, title, address…) read from the
- *  e-mail by the AI when `messageId` is given. */
+ *  else a new one with the name and address, the rest (phones, title, address…) read by the AI from
+ *  the e-mail (`messageId`), or from the person's latest e-mails (a name in a meeting, a recipient). */
 export async function addOrEditContact(p: { email: string; name?: string; accountId?: number | null; messageId?: number | null }) {
   const email = p.email.trim();
   if (!email) return;
   try {
     const found = await contactsApi.findByEmail(email);
     if (found) return void (await openContact(found));
-    await newContact(p.accountId, { email, name: p.name?.trim() || undefined, messageId: p.messageId ? String(p.messageId) : undefined });
+    // ai: the AI reads the e-mail (or, from elsewhere, the person's latest e-mails) for their details
+    await newContact(p.accountId, { email, name: p.name?.trim() || undefined, messageId: p.messageId ? String(p.messageId) : undefined, ai: "1" });
   } catch (e) {
     errorBox(e);
   }

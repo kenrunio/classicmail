@@ -354,7 +354,9 @@ async fn autocomplete_and_find_by_email() {
     // the number without its country code, as it is written at home: (212) 555-0141
     let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
     let local = format!("({}) {}-{}", &digits[1..4], &digits[4..7], &digits[7..]);
-    let same = |given: &str, phones: Vec<String>| t.call("contacts.findSamePerson", json!({ "givenName": given, "familyName": "cohen", "phones": phones }));
+    let same = |given: &str, phones: Vec<String>| {
+        t.call("contacts.findSamePerson", json!({ "givenName": given, "familyName": "cohen", "phones": phones }))
+    };
     let m = same("Sarah", vec!["+1 999 000 1111".into(), local.clone()]).await;
     assert_eq!(m.as_array().unwrap().len(), 1, "{m}");
     assert_eq!(m[0]["displayName"], "Sarah Cohen");

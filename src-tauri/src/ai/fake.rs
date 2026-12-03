@@ -106,7 +106,9 @@ fn compose_answer(task: &str, v: &Value) -> Value {
         }
         "schedule.read" => schedule_read(v),
         // name split from `name`, company from the domain, every "Tel:/Mobile:" line of the e-mails
-        "contacts.read" => fake_contact(v["email"].as_str().unwrap_or(""), v["name"].as_str().unwrap_or(""), v["emails"].as_str().unwrap_or("")),
+        "contacts.read" => {
+            fake_contact(v["email"].as_str().unwrap_or(""), v["name"].as_str().unwrap_or(""), v["emails"].as_str().unwrap_or(""))
+        }
         // the numbers it was given, and how many e-mails it read
         "contacts.analyse" => {
             let st = &v["stats"];
@@ -357,7 +359,11 @@ fn fake_contact(email: &str, name: &str, text: &str) -> Value {
         .captures_iter(text)
         .map(|c| json!({ "type": if &c[1] == "Mobile" || &c[1] == "Cell" { "mobile" } else { "work" }, "value": &c[2] }))
         .collect();
-    let emails: Vec<&str> = regex::Regex::new(r"(?m)^\s*Personal e-mail:\s*(\S+@\S+)").unwrap().captures_iter(text).map(|c| c.get(1).unwrap().as_str()).collect();
+    let emails: Vec<&str> = regex::Regex::new(r"(?m)^\s*Personal e-mail:\s*(\S+@\S+)")
+        .unwrap()
+        .captures_iter(text)
+        .map(|c| c.get(1).unwrap().as_str())
+        .collect();
     json!({ "givenName": given, "familyName": family, "company": company, "jobTitle": format!("Title of {}", email.split('@').next().unwrap_or("")),
             "phones": phones, "addresses": [], "websites": [], "emails": emails })
 }

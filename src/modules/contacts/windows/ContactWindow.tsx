@@ -236,12 +236,12 @@ export default function ContactWindow() {
         .catch((e) => {
           errorBox(e).then(() => closeCurrentWindow());
         });
-    } else if (params.get("email") && Number(params.get("messageId"))) {
+    } else if (params.get("email") && (Number(params.get("messageId")) || params.get("ai"))) {
       setDirty(true);
       setAiNote("reading");
       let gone = false;
       contactsApi
-        .readFromMessage(Number(params.get("messageId")), params.get("email") ?? "", params.get("name") ?? "")
+        .readFromMessage(Number(params.get("messageId")) || null, params.get("email") ?? "", params.get("name") ?? "")
         .then((g) => {
           if (gone) return;
           const r = mergeGuess(fromForm(formRef.current), g);
@@ -585,7 +585,7 @@ export default function ContactWindow() {
       {aiNote && (
         <div className="cm-contacts-pending">
           {aiNote === "reading"
-            ? "Reading the e-mail for this person's details (AI)…"
+            ? "Reading e-mails for this person's details (AI)…"
             : aiNote === "analysing"
               ? "Reading your e-mails with this person (AI Analysis)…"
               : aiNote.startsWith("analysed:")
@@ -599,7 +599,7 @@ export default function ContactWindow() {
                     : aiNote.startsWith("added:")
                       ? `${aiNote.slice(6)} was added to this contact, with any other details AI read from the e-mail. Check them and save.`
                       : aiNote === "none"
-                        ? "The e-mail has no other details about this person."
+                        ? "The e-mails have no other details about this person."
                         : `The AI couldn't read the e-mails: ${aiNote.slice(6)}`}
         </div>
       )}

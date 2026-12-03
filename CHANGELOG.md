@@ -5,6 +5,9 @@ What changed in each ClassicMail version, newest first. Installers are built wit
 
 ## 1.24.24 — 2026-12-03
 - **AI Analysis** moved from the contact window's **Show** group to **Options**.
+- **Add/Edit Contact** is also on the right-click menu of a name in a meeting's To / Cc boxes
+  (and of a recipient in a new message). For someone not in your contacts the AI reads their
+  latest e-mails to you for their details.
 
 ## 1.24.23 — 2026-12-03
 - **AI Analysis** in the contact window (**Show › AI Analysis**): the AI reads your e-mails with
