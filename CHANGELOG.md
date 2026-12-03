@@ -8,7 +8,10 @@ What changed in each ClassicMail version, newest first. Installers are built wit
   the person (Gmail is searched too, so older mail that isn't downloaded yet counts) and adds a
   short note to **Notes**: who they are, what they do, how you know them, what you've dealt with
   together and where things stand. It reads up to the latest 30 e-mails and the first 5. The note
-  is headed with the date and how many e-mails it covers, and is kept only when you save.
+  is headed with the date and how many e-mails it covers. It also fills the contact's **empty
+  fields** from what the e-mails say (usually the latest signature): name, company, job title,
+  department, phone numbers, postal address, web page, and other e-mail addresses of theirs
+  (E-mail 2 / 3). Fields you already have are left as they are. Nothing is kept until you save.
 
 ## 1.24.22 — 2026-12-03
 - **Add/Edit Contact asks before making a duplicate**: when no contact has the address, but one

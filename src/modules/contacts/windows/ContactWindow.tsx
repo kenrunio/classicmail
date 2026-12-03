@@ -145,6 +145,14 @@ function mergeGuess(c: Contact, g: ContactGuess): { c: Contact; found: number } 
     out.urls = [{ type: "work", value: g.websites[0] }];
     found++;
   }
+  // other addresses of theirs, into the free E-mail 2 / E-mail 3 slots
+  const emails = [...out.emails];
+  for (const e of g.emails ?? []) {
+    if (emails.length >= 3 || emails.some((x) => x.value.toLowerCase() === e.toLowerCase())) continue;
+    emails.push({ value: e, type: "other", displayName: "" });
+    found++;
+  }
+  out.emails = emails;
   return { c: out, found };
 }
 
@@ -328,21 +336,15 @@ export default function ContactWindow() {
       const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "");
       const span = a.first && a.last ? (day(a.first) === day(a.last) ? `, ${day(a.last)}` : `, ${day(a.first)} – ${day(a.last)}`) : "";
       const head = `AI analysis ${new Date().toLocaleDateString()} (${a.messages} e-mail${a.messages === 1 ? "" : "s"}${span}):`;
-      const block = `${head}
-${a.summary}`;
-      update((f) => ({
-        ...f,
-        c: {
-          ...f.c,
-          notes: f.c.notes.trim()
-            ? `${f.c.notes.trimEnd()}
-
-${block}`
-            : block,
-        },
-      }));
+      const block = `${head}\n${a.summary}`;
+      // the note goes into Notes; the details fill the fields that are empty
+      const base = fromForm(formRef.current);
+      base.notes = base.notes.trim() ? `${base.notes.trimEnd()}\n\n${block}` : block;
+      const r = mergeGuess(base, a.details);
+      setForm(toForm(r.c));
+      setDirty(true);
       setPage("general");
-      setAiNote("analysed");
+      setAiNote(`analysed:${r.found}`);
     } catch (e) {
       setAiNote(`error:${e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)}`);
     }
@@ -586,8 +588,10 @@ ${block}`
             ? "Reading the e-mail for this person's details (AI)…"
             : aiNote === "analysing"
               ? "Reading your e-mails with this person (AI Analysis)…"
-              : aiNote === "analysed"
-                ? "AI Analysis was added to Notes. Check it before you save."
+              : aiNote.startsWith("analysed:")
+                ? aiNote === "analysed:0"
+                  ? "AI Analysis was added to Notes. Check it before you save."
+                  : `AI Analysis was added to Notes, and ${aiNote.slice(9)} empty field${aiNote === "analysed:1" ? " was" : "s were"} filled in from the e-mails. Check them before you save.`
                 : aiNote === "analysis-none"
                   ? "No e-mails with this person were found, so there is nothing to analyse."
                   : aiNote === "found"

@@ -24,18 +24,30 @@ const MAX_TEXT: usize = 40_000;
 /// The person's own recent e-mails read besides the conversation.
 const MAX_THEIRS: i64 = 3;
 
-const SYSTEM: &str = "You read e-mails for the user and fill in an address-book entry for ONE person, given by e-mail address \
-(and maybe a display name). Use only what the e-mails say about THAT person — usually the signature block under their own messages, \
-sometimes a line like \"my mobile is …\". Never use another person's details (other senders' signatures, the user's own signature, \
-people only mentioned), and never invent anything: leave a field empty (\"\") or a list empty when the e-mails don't say it. \
-Split the name into givenName, middleName, familyName, with prefix (Mr., Dr.) and suffix (Jr., CFA) only when written. \
+/// What each contact field means, for both prompts (one literal, so `concat!` can use it).
+macro_rules! fields {
+    () => {
+        "Split the name into givenName, middleName, familyName, with prefix (Mr., Dr.) and suffix (Jr., CFA) only when written. \
 company is the organisation they work for; jobTitle and department as written. \
 phones: each with type work | mobile | home | workFax | main | other, the number as written (keep the + country code). \
 addresses: postal addresses of that person or their office, type work | home | other, split into street (may have several lines \
 joined with \\n), city, region (state/county), postalCode, country. \
 websites: their company or personal web pages (not links to documents, meetings or unsubscribe pages). \
-Reply with JSON: {\"givenName\",\"middleName\",\"familyName\",\"prefix\",\"suffix\",\"company\",\"jobTitle\",\"department\",\
-\"phones\":[{\"type\",\"value\"}],\"addresses\":[{\"type\",\"street\",\"city\",\"region\",\"postalCode\",\"country\"}],\"websites\":[string]}.";
+emails: other e-mail addresses of theirs that the e-mails give (\"my personal address is …\"), not ones already known. \
+The fields as JSON: {\"givenName\",\"middleName\",\"familyName\",\"prefix\",\"suffix\",\"company\",\"jobTitle\",\"department\",\
+\"phones\":[{\"type\",\"value\"}],\"addresses\":[{\"type\",\"street\",\"city\",\"region\",\"postalCode\",\"country\"}],\
+\"websites\":[string],\"emails\":[string]}."
+    };
+}
+
+const SYSTEM: &str = concat!(
+    "You read e-mails for the user and fill in an address-book entry for ONE person, given by e-mail address \
+(and maybe a display name). Use only what the e-mails say about THAT person — usually the signature block under their own messages, \
+sometimes a line like \"my mobile is …\". Never use another person's details (other senders' signatures, the user's own signature, \
+people only mentioned), and never invent anything: leave a field empty (\"\") or a list empty when the e-mails don't say it. ",
+    fields!(),
+    " Reply with those fields as the JSON object."
+);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +93,8 @@ pub struct ContactGuess {
     pub phones: Vec<Phone>,
     pub addresses: Vec<Address>,
     pub websites: Vec<String>,
+    /// other addresses of theirs the e-mails give
+    pub emails: Vec<String>,
 }
 
 pub fn register(r: &mut Registry) {
@@ -138,6 +152,8 @@ pub fn tidy(mut g: ContactGuess) -> ContactGuess {
         .collect();
     g.websites = g.websites.iter().map(|w| clean(w)).filter(|w| w.contains('.') && !w.contains(' ')).collect();
     g.websites.dedup();
+    g.emails = g.emails.iter().map(|e| clean(e).to_lowercase()).filter(|e| e.contains('@') && !e.contains(' ')).collect();
+    g.emails.dedup();
     g
 }
 
@@ -190,14 +206,20 @@ const ANALYSE_OLDEST: usize = 5;
 const ANALYSE_PER_MSG: usize = 2_500;
 const ANALYSE_TEXT: usize = 90_000;
 
-const ANALYSE_SYSTEM: &str = "You write the Notes of an address-book entry about ONE person, for the user, from the e-mails between \
-the user and that person. Cover what the e-mails show of: who they are (role, organisation, where they are based); what they or \
-their organisation do; their relationship with the user (for example client, investor, adviser, supplier, colleague, friend, \
-family) and how it began; the main things they have dealt with together, with months and years; where things stand now (the \
-latest contact, anything open); and useful personal details they mentioned (an assistant, preferences, family). \
-Write in English, as plain text in short paragraphs or lines starting with \"- \" (no Markdown, no headings), at most about 180 \
-words. Be factual: never invent or guess — say what isn't clear rather than fill it in. Leave out phone numbers, postal \
-addresses and e-mail addresses (the contact has fields for them). Reply with JSON: {\"summary\": string}.";
+const ANALYSE_SYSTEM: &str = concat!(
+    "You read the e-mails between the user and ONE person and write two things about that person. \
+1. summary: the Notes of their address-book entry. Cover what the e-mails show of: who they are (role, organisation, where they \
+are based); what they or their organisation do; their relationship with the user (for example client, investor, adviser, \
+supplier, colleague, friend, family) and how it began; the main things they have dealt with together, with months and years; \
+where things stand now (the latest contact, anything open); and useful personal details they mentioned (an assistant, \
+preferences, family). Write in English, as plain text in short paragraphs or lines starting with \"- \" (no Markdown, no \
+headings), at most about 180 words. Leave out phone numbers, postal addresses and e-mail addresses (they go in details). \
+2. details: their contact details, from their signature (the most recent one when it changed) or what they wrote about \
+themselves. Never use another person's details (other senders' signatures, the user's own, people only mentioned). ",
+    fields!(),
+    " Be factual: never invent or guess; leave a field empty (\"\") or a list empty when the e-mails don't say it. \
+Reply with JSON: {\"summary\": string, \"details\": {the fields}}."
+);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -218,12 +240,15 @@ pub struct Analysis {
     /// first and last (ms)
     pub first: Option<i64>,
     pub last: Option<i64>,
+    /// contact details read from the e-mails (for the empty fields)
+    pub details: ContactGuess,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Summary {
     summary: String,
+    details: ContactGuess,
 }
 
 /// The user's e-mails with any of `emails` (lower case), newest first: (id, date, from them).
@@ -315,7 +340,7 @@ async fn analyse_rpc(ctx: Arc<AppCtx>, p: AnalyseParams) -> anyhow::Result<Analy
     let me: Vec<_> = accounts.iter().map(|a| json!({ "name": a.display_name, "email": a.email })).collect();
     let prompt = json!({
         "task": "contacts.analyse",
-        "person": { "name": p.name.trim(), "emails": emails },
+        "person": { "name": p.name.trim(), "emails": &emails },
         "user": me,
         "stats": { "emails": out.messages, "fromThem": out.from_them, "toThem": out.messages - out.from_them, "first": date(out.first), "last": date(out.last) },
         "emails": text,
@@ -324,6 +349,9 @@ async fn analyse_rpc(ctx: Arc<AppCtx>, p: AnalyseParams) -> anyhow::Result<Analy
     let opts = CompleteOpts { temperature: Some(0.2), timeout: std::time::Duration::from_secs(120), ..Default::default() };
     let r: Summary = complete_json(&ctx, ANALYSE_SYSTEM, &prompt, opts).await?;
     out.summary = r.summary.trim().to_string();
+    let mut d = tidy(r.details);
+    d.emails.retain(|e| !emails.contains(e));
+    out.details = d;
     Ok(out)
 }
 
@@ -358,6 +386,8 @@ mod tests {
         assert_eq!(a["first"], 1_700_000_000_000i64);
         assert_eq!(a["last"], 1_720_000_000_000i64);
         assert_eq!(a["summary"], "Sarah Cohen — 3 e-mails (2 from them) between 2023-11-14 and 2024-07-03; 3 read.");
+        assert_eq!(a["details"]["company"], "Harbor", "{a}");
+        assert_eq!(a["details"]["familyName"], "Cohen");
         let none = r.call(ctx.clone(), "ai.analyseContact", json!({ "emails": ["nobody@x.example"] })).await.unwrap();
         assert_eq!(none["messages"], 0);
         assert_eq!(none["summary"], "");

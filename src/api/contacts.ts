@@ -114,6 +114,8 @@ export interface ContactGuess {
   phones: Typed[];
   addresses: PostalAddress[];
   websites: string[];
+  /** other addresses of theirs the e-mails give */
+  emails?: string[];
 }
 
 /** ai.analyseContact: the AI's Notes about the person from the user's e-mails with them. */
@@ -123,6 +125,8 @@ export interface ContactAnalysis {
   fromThem: number;
   first: number | null;
   last: number | null;
+  /** contact details read from the e-mails */
+  details: ContactGuess;
 }
 
 /** contacts.findByEmail result; phone `type` here is already the Outlook label ("Business"...). */

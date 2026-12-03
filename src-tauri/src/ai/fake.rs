@@ -106,27 +106,15 @@ fn compose_answer(task: &str, v: &Value) -> Value {
         }
         "schedule.read" => schedule_read(v),
         // name split from `name`, company from the domain, every "Tel:/Mobile:" line of the e-mails
-        "contacts.read" => {
-            let email = v["email"].as_str().unwrap_or("");
-            let name = v["name"].as_str().unwrap_or("");
-            let (given, family) = name.split_once(' ').unwrap_or((name, ""));
-            let domain = email.split('@').nth(1).unwrap_or("").split('.').next().unwrap_or("");
-            let mut company: String = domain.chars().take(1).flat_map(char::to_uppercase).collect();
-            company.push_str(domain.get(1..).unwrap_or(""));
-            let re = regex::Regex::new(r"(?m)^\s*(Tel|Phone|Mobile|Cell)[.:]\s*(.+?)\s*$").unwrap();
-            let phones: Vec<Value> = re
-                .captures_iter(v["emails"].as_str().unwrap_or(""))
-                .map(|c| json!({ "type": if &c[1] == "Mobile" || &c[1] == "Cell" { "mobile" } else { "work" }, "value": &c[2] }))
-                .collect();
-            json!({ "givenName": given, "familyName": family, "company": company, "jobTitle": format!("Title of {}", email.split('@').next().unwrap_or("")),
-                    "phones": phones, "addresses": [], "websites": [] })
-        }
+        "contacts.read" => fake_contact(v["email"].as_str().unwrap_or(""), v["name"].as_str().unwrap_or(""), v["emails"].as_str().unwrap_or("")),
         // the numbers it was given, and how many e-mails it read
         "contacts.analyse" => {
             let st = &v["stats"];
             let read = v["emails"].as_str().unwrap_or("").matches("----- E-mail -----").count();
-            json!({ "summary": format!("{} — {} e-mails ({} from them) between {} and {}; {read} read.",
-                v["person"]["name"].as_str().unwrap_or(""), st["emails"], st["fromThem"], st["first"].as_str().unwrap_or(""), st["last"].as_str().unwrap_or("")) })
+            let name = v["person"]["name"].as_str().unwrap_or("");
+            let details = fake_contact(v["person"]["emails"][0].as_str().unwrap_or(""), name, v["emails"].as_str().unwrap_or(""));
+            json!({ "summary": format!("{name} — {} e-mails ({} from them) between {} and {}; {read} read.",
+                st["emails"], st["fromThem"], st["first"].as_str().unwrap_or(""), st["last"].as_str().unwrap_or("")), "details": details })
         }
         "schedule.notes" => {
             let who: Vec<String> = v["attendees"]
@@ -355,4 +343,21 @@ async fn claude(headers: HeaderMap, Json(body): Json<Value>) -> Response {
         "usage": { "input_tokens": 10, "output_tokens": 10 },
     }))
     .into_response()
+}
+
+/// The fake's contact details: name split from `name`, company from the domain, every
+/// "Tel:/Mobile:" line of the e-mails, and any "Personal e-mail:" line.
+fn fake_contact(email: &str, name: &str, text: &str) -> Value {
+    let (given, family) = name.split_once(' ').unwrap_or((name, ""));
+    let domain = email.split('@').nth(1).unwrap_or("").split('.').next().unwrap_or("");
+    let mut company: String = domain.chars().take(1).flat_map(char::to_uppercase).collect();
+    company.push_str(domain.get(1..).unwrap_or(""));
+    let re = regex::Regex::new(r"(?m)^\s*(Tel|Phone|Mobile|Cell)[.:]\s*(.+?)\s*$").unwrap();
+    let phones: Vec<Value> = re
+        .captures_iter(text)
+        .map(|c| json!({ "type": if &c[1] == "Mobile" || &c[1] == "Cell" { "mobile" } else { "work" }, "value": &c[2] }))
+        .collect();
+    let emails: Vec<&str> = regex::Regex::new(r"(?m)^\s*Personal e-mail:\s*(\S+@\S+)").unwrap().captures_iter(text).map(|c| c.get(1).unwrap().as_str()).collect();
+    json!({ "givenName": given, "familyName": family, "company": company, "jobTitle": format!("Title of {}", email.split('@').next().unwrap_or("")),
+            "phones": phones, "addresses": [], "websites": [], "emails": emails })
 }
