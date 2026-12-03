@@ -121,6 +121,13 @@ fn compose_answer(task: &str, v: &Value) -> Value {
             json!({ "givenName": given, "familyName": family, "company": company, "jobTitle": format!("Title of {}", email.split('@').next().unwrap_or("")),
                     "phones": phones, "addresses": [], "websites": [] })
         }
+        // the numbers it was given, and how many e-mails it read
+        "contacts.analyse" => {
+            let st = &v["stats"];
+            let read = v["emails"].as_str().unwrap_or("").matches("----- E-mail -----").count();
+            json!({ "summary": format!("{} — {} e-mails ({} from them) between {} and {}; {read} read.",
+                v["person"]["name"].as_str().unwrap_or(""), st["emails"], st["fromThem"], st["first"].as_str().unwrap_or(""), st["last"].as_str().unwrap_or("")) })
+        }
         "schedule.notes" => {
             let who: Vec<String> = v["attendees"]
                 .as_array()

@@ -80,6 +80,13 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M2.5 15c.4-3.6 2.6-5.3 5.5-5.3s5.1 1.7 5.5 5.3z" fill="#3c76c4" stroke="#24518e" strokeWidth=".6" />
     </>
   ),
+  "contact-ai": (
+    <>
+      <circle cx="7" cy="5.5" r="3" fill="#e9b984" stroke="#a46d36" strokeWidth=".7" />
+      <path d="M1.5 15c.4-3.6 2.6-5.3 5.5-5.3s5.1 1.7 5.5 5.3z" fill="#3c76c4" stroke="#24518e" strokeWidth=".6" />
+      <path d="M12.5 .8l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z" fill="#8a5cf6" stroke="#5b35c4" strokeWidth=".4" />
+    </>
+  ),
   "contact-group": (
     <>
       <circle cx="5.5" cy="5" r="2.3" fill="#e9b984" stroke="#a46d36" strokeWidth=".6" />

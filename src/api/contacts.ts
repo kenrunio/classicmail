@@ -116,6 +116,15 @@ export interface ContactGuess {
   websites: string[];
 }
 
+/** ai.analyseContact: the AI's Notes about the person from the user's e-mails with them. */
+export interface ContactAnalysis {
+  summary: string;
+  messages: number;
+  fromThem: number;
+  first: number | null;
+  last: number | null;
+}
+
 /** contacts.findByEmail result; phone `type` here is already the Outlook label ("Business"...). */
 export interface ContactCard {
   id: number;
@@ -191,6 +200,7 @@ export const contactsApi = {
   findByEmail: (email: string) => rpc<ContactCard | null>("contacts.findByEmail", { email }),
   /** contacts with the same first and last name and one of these phone numbers */
   findSamePerson: (givenName: string, familyName: string, phones: string[]) => rpc<ContactCard[]>("contacts.findSamePerson", { givenName, familyName, phones }),
+  analyse: (emails: string[], name: string) => rpc<ContactAnalysis>("ai.analyseContact", { emails, name }),
   readFromMessage: (messageId: number, email: string, name: string) => rpc<ContactGuess>("ai.readContact", { messageId, email, name }),
   search: (query: string, limit = 50) => rpc<Contact[]>("contacts.search", { query, limit }),
 };

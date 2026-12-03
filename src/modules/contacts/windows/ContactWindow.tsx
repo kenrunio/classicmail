@@ -309,6 +309,45 @@ export default function ContactWindow() {
     getCurrentWebviewWindow().destroy();
   }
 
+  /** Show › AI Analysis: the AI reads the user's e-mails with this person (Gmail is searched for
+   *  older ones too) and its summary is added to Notes, unsaved, for the user to check. */
+  async function aiAnalysis() {
+    const c = fromForm(formRef.current);
+    const emails = c.emails.map((e) => e.value.trim()).filter(Boolean);
+    if (!emails.length) {
+      await alertBox("Type an e-mail address for this contact first: AI Analysis reads your e-mails with them.", "AI Analysis", "info");
+      return;
+    }
+    setAiNote("analysing");
+    try {
+      const a = await contactsApi.analyse(emails, c.displayName || fullName(c));
+      if (!a.messages || !a.summary) {
+        setAiNote("analysis-none");
+        return;
+      }
+      const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "");
+      const span = a.first && a.last ? (day(a.first) === day(a.last) ? `, ${day(a.last)}` : `, ${day(a.first)} – ${day(a.last)}`) : "";
+      const head = `AI analysis ${new Date().toLocaleDateString()} (${a.messages} e-mail${a.messages === 1 ? "" : "s"}${span}):`;
+      const block = `${head}
+${a.summary}`;
+      update((f) => ({
+        ...f,
+        c: {
+          ...f.c,
+          notes: f.c.notes.trim()
+            ? `${f.c.notes.trimEnd()}
+
+${block}`
+            : block,
+        },
+      }));
+      setPage("general");
+      setAiNote("analysed");
+    } catch (e) {
+      setAiNote(`error:${e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)}`);
+    }
+  }
+
   const askRef = useRef(askSamePerson);
   askRef.current = askSamePerson;
 
@@ -468,6 +507,13 @@ export default function ContactWindow() {
               <RibbonStack>
                 <RibbonSmall icon="table" label="All Fields" pressed={page === "all"} onClick={() => setPage("all")} />
               </RibbonStack>
+              <RibbonBig
+                icon="contact-ai"
+                label="AI Analysis"
+                onClick={aiAnalysis}
+                disabled={aiNote === "reading" || aiNote === "analysing"}
+                title="Read your e-mails with this person and write in Notes who they are and how you know them (AI)"
+              />
             </>
           ),
         },
@@ -538,13 +584,19 @@ export default function ContactWindow() {
         <div className="cm-contacts-pending">
           {aiNote === "reading"
             ? "Reading the e-mail for this person's details (AI)…"
-            : aiNote === "found"
-              ? "Details from the e-mail were filled in by AI. Check them before you save."
-              : aiNote.startsWith("added:")
-                ? `${aiNote.slice(6)} was added to this contact, with any other details AI read from the e-mail. Check them and save.`
-                : aiNote === "none"
-                  ? "The e-mail has no other details about this person."
-                  : `Couldn't read the e-mail for details: ${aiNote.slice(6)}`}
+            : aiNote === "analysing"
+              ? "Reading your e-mails with this person (AI Analysis)…"
+              : aiNote === "analysed"
+                ? "AI Analysis was added to Notes. Check it before you save."
+                : aiNote === "analysis-none"
+                  ? "No e-mails with this person were found, so there is nothing to analyse."
+                  : aiNote === "found"
+                    ? "Details from the e-mail were filled in by AI. Check them before you save."
+                    : aiNote.startsWith("added:")
+                      ? `${aiNote.slice(6)} was added to this contact, with any other details AI read from the e-mail. Check them and save.`
+                      : aiNote === "none"
+                        ? "The e-mail has no other details about this person."
+                        : `The AI couldn't read the e-mails: ${aiNote.slice(6)}`}
         </div>
       )}
       {(serverDirty || dirty) && !aiNote && (

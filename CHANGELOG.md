@@ -3,6 +3,13 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## 1.24.23 — 2026-12-03
+- **AI Analysis** in the contact window (**Show › AI Analysis**): the AI reads your e-mails with
+  the person (Gmail is searched too, so older mail that isn't downloaded yet counts) and adds a
+  short note to **Notes**: who they are, what they do, how you know them, what you've dealt with
+  together and where things stand. It reads up to the latest 30 e-mails and the first 5. The note
+  is headed with the date and how many e-mails it covers, and is kept only when you save.
+
 ## 1.24.22 — 2026-12-03
 - **Add/Edit Contact asks before making a duplicate**: when no contact has the address, but one
   has the same first and last name and the same phone number (also when it is written differently,

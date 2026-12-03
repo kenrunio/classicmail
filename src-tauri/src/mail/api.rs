@@ -250,7 +250,7 @@ async fn search_server(ctx: Arc<AppCtx>, p: ServerSearch) -> anyhow::Result<Valu
 
 /// Gmail's matches for `q` in one account (newest 100) as local message ids; messages not in the
 /// local store yet are pulled in.
-async fn server_ids(ctx: &Arc<AppCtx>, account_id: i64, q: &str) -> anyhow::Result<Vec<i64>> {
+pub(crate) async fn server_ids(ctx: &Arc<AppCtx>, account_id: i64, q: &str) -> anyhow::Result<Vec<i64>> {
     let api = ctx.api(account_id).await?;
     let res = api.gmail_list(Some(q), &[], None, 100, false).await?;
     let gids: Vec<String> = res.messages.iter().map(|m| m.id.clone()).collect();
