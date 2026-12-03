@@ -3,6 +3,15 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## Unreleased
+- **Video Call** (new group in the Appointment / Meeting window, after Attendees): **Add Video Call**
+  puts your video call link in the Location and at the top of the notes. When another meeting uses
+  that link at the same time, or right before or after it (the gap set in Tools › Options ›
+  Calendar), it uses your backup link instead and says why. Pressed again after changing the time,
+  it swaps the link rather than adding a second one.
+- **Options › Calendar**: typing into the middle of Meeting notes (or the video links or time-zone
+  labels) no longer jumps the cursor to the end after the first character.
+
 ## 1.24.19 — 2026-12-02
 - **Open .eml files**: double-click an e-mail message file (.eml) in Explorer, or use
   **File › Open › Message File (.eml)…**, and it opens in a ClassicMail message window: sender,

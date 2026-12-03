@@ -1,13 +1,18 @@
 //! Call links: which meetings use the same video room, and whether the main or backup link is free.
 
+use std::sync::Arc;
+
 use chrono_tz::Tz;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    ai::tools::fmt_time,
+    ai::tools::{events, fmt_time, user_tz},
     calendar::{
         conference::{LINK, notes_text},
         model::EventRow,
     },
+    ctx::AppCtx,
+    db::util::get_setting,
 };
 
 /// The room a call link opens: a Zoom meeting by its number (`zoom:81234567890`, whatever the
@@ -80,4 +85,51 @@ pub(crate) fn pick_link(main: &str, backup: &str, events: &[EventRow], start: i6
         note: Some(format!("The video link is also used by {when}. Change it before sending.")),
         warn: true,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PickParams {
+    start: i64,
+    end: i64,
+    /// the appointment being edited (its own link doesn't count against it)
+    event_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct PickReply {
+    link: Option<String>,
+    note: Option<String>,
+    warn: bool,
+}
+
+/// The appointment window's Video Call button: the main link, or the backup when a meeting in any
+/// of the user's calendars uses the main one at that time or right before / after it
+/// (Tools › Options › Calendar: the links and the gap between meetings).
+pub(crate) async fn pick_call_link(ctx: Arc<AppCtx>, p: PickParams) -> anyhow::Result<PickReply> {
+    const DAY: i64 = 86_400_000;
+    let (start, end) = (p.start, p.end.max(p.start));
+    let (main, backup, gap, tz, evs) = ctx
+        .db
+        .read(move |c| {
+            let gap = get_setting(c, "calendar.meetingGapMinutes")?.unwrap_or(15i64).clamp(0, 240);
+            let cals: Vec<i64> = c
+                .prepare(
+                    "SELECT c.id FROM calendars c JOIN accounts a ON a.id=c.account_id                      WHERE a.enabled=1 AND c.access_role IN ('owner','writer') AND c.gcal_id NOT LIKE '%#holiday@%'",
+                )?
+                .query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            let evs = events(c, &cals, start - gap * 60_000 - DAY, end + gap * 60_000 + DAY)?;
+            Ok((
+                get_setting::<String>(c, "calendar.callLink")?.unwrap_or_default(),
+                get_setting::<String>(c, "calendar.backupCallLink")?.unwrap_or_default(),
+                gap,
+                user_tz(c),
+                evs,
+            ))
+        })
+        .await?;
+    let evs: Vec<EventRow> = evs.into_iter().filter(|e| Some(e.id) != p.event_id).collect();
+    let pick = pick_link(&main, &backup, &evs, start, end, gap, &tz);
+    Ok(PickReply { link: pick.link, note: pick.note, warn: pick.warn })
 }

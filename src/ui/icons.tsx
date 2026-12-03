@@ -305,6 +305,13 @@ export const ICONS: Record<string, JSX.Element> = {
       <rect x="8.5" y="7.5" width="7" height="2" fill="#5f8fd1" />
     </>
   ),
+  "video-call": (
+    <>
+      <rect x="1.5" y="4.5" width="9" height="7" rx="1.2" fill="#5f8fd1" stroke="#2c62b4" />
+      <path d="M10.5 7.2l4-2.2v6l-4-2.2z" fill="#5f8fd1" stroke="#2c62b4" strokeLinejoin="round" />
+      <circle cx="4" cy="7" r="0.9" fill="#fff" />
+    </>
+  ),
   recurring: <path d="M12.5 6A5 5 0 0 0 3.6 5M3.5 10a5 5 0 0 0 8.9 1M3 2.5V5.5h3M13 13.5v-3h-3" fill="none" stroke="#2c62b4" strokeWidth="1.3" />,
   reminder: (
     <>

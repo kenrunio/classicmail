@@ -32,6 +32,7 @@ use crate::{calendar::model::EventRow, ctx::AppCtx, db::util::get_setting, mail:
 
 pub fn register(r: &mut Registry) {
     r.add("ai.schedule.fromMessage", from_message);
+    r.add("calendar.pickCallLink", links::pick_call_link);
 }
 
 pub(crate) const DEFAULT_TEMPLATE: &str = "{call link}\n\nCall between {attendees with their positions and companies}.";

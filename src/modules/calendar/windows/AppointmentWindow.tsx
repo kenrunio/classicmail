@@ -10,7 +10,7 @@ import { cal, type BusyStatus, type CalendarInfo, type CalEvent, type EventDetai
 import { rpc } from "../../../api/rpc";
 import { useRpc } from "../../../api/query";
 import { closeCurrentWindow, openWindow, setWindowTitle, showAtNormalSize, windowParams } from "../../../api/windows";
-import { confirmBox, errorBox, Icon, messageBox, Ribbon, RibbonBig, RibbonSmall, RibbonStack, useHotkeys } from "../../../ui";
+import { alertBox, confirmBox, errorBox, Icon, messageBox, Ribbon, RibbonBig, RibbonSmall, RibbonStack, useHotkeys } from "../../../ui";
 import { SelectNamesDialog, type Addr } from "../../contacts/SelectNames";
 import { AddressTokens } from "../../mail/AddressTokens";
 import { RecipientField, toRecipients, type Recipient, type RecipientFieldHandle } from "../../mail/compose/RecipientField";
@@ -33,6 +33,7 @@ import "../calendar.css";
 import { epochOf, localZone, wallOf, zoneList, zoneName } from "../timeZones";
 import { clashText, prefillForm, type Attendee, type Form } from "../schedule";
 import { fromMessage } from "../../../api/aiSchedule";
+import { withCallLink } from "../videoCall";
 
 /** The To and Cc boxes as the form's attendee list (someone in both: To). */
 function packAttendees(to: Recipient[], cc: Recipient[]): Attendee[] {
@@ -122,6 +123,8 @@ export default function AppointmentWindow() {
 
   // Schedule with AI: the email is read, the already-invited / clash questions asked, then the form filled
   const [aiInfo, setAiInfo] = useState<{ icon: string; text: string }[]>([]);
+  // the Video Call button's note (backup link used / link also in use)
+  const [videoInfo, setVideoInfo] = useState<{ icon: string; text: string } | null>(null);
   const aiFilled = useRef(false);
   const scheduleStarted = useRef(false);
   const giveUp = () => {
@@ -403,6 +406,32 @@ export default function AppointmentWindow() {
 
   // ---- conflicts ----------------------------------------------------------------------------
   const range = form ? toMs(form) : null;
+
+  /** Video Call: the main link, or the backup when another meeting uses the main one at this time
+   *  or right before / after it (src-tauri/src/ai/schedule/links.rs), into Location and notes. */
+  const addVideoCall = async () => {
+    if (!form || !range) return;
+    try {
+      const [pick, keys] = await Promise.all([
+        rpc<{ link: string | null; note: string | null; warn: boolean }>("calendar.pickCallLink", {
+          start: range.start,
+          end: range.end,
+          eventId: detail?.id ?? null,
+        }),
+        rpc<Record<string, unknown>>("settings.getMany", { keys: ["calendar.callLink", "calendar.backupCallLink"] }),
+      ]);
+      if (!pick.link) {
+        await alertBox("Set your video call link first: Tools › Options › Calendar › Video call link.", "Video Call");
+        return;
+      }
+      const known = [keys["calendar.callLink"], keys["calendar.backupCallLink"]].filter((k): k is string => typeof k === "string");
+      const placed = withCallLink(form.location, form.description, pick.link, known);
+      set({ location: placed.location, description: placed.notes });
+      setVideoInfo(pick.note ? { icon: pick.warn ? "warning" : "info", text: pick.note } : null);
+    } catch (e) {
+      errorBox(e);
+    }
+  };
   const conflicts = useRpc<CalEvent[]>(
     ["calendar", "conflicts", range?.start, range?.end],
     "calendar.listEvents",
@@ -727,6 +756,7 @@ export default function AppointmentWindow() {
     });
   }
   infoLines.push(...aiInfo);
+  if (videoInfo && !readOnly) infoLines.push(videoInfo);
   if (detail?.originalSummary) infoLines.push({ icon: "info", text: `You renamed this meeting on your calendar. The organizer's subject: "${detail.originalSummary}".` });
   if (detail?.readOnly) infoLines.push({ icon: "info", text: `This item is on the read-only calendar "${detail.calendarName}".` });
   if (form && !form.allDay && range && form.timeZone !== localZone()) {
@@ -856,6 +886,21 @@ export default function AppointmentWindow() {
                     </RibbonStack>
                   )}
                 </>
+              ),
+            },
+          ]
+        : []),
+      ...(!readOnly
+        ? [
+            {
+              label: "Video Call",
+              content: (
+                <RibbonBig
+                  icon="video-call"
+                  label="Add Video Call"
+                  title="Put your video call link in the Location and the notes (the backup link when the main one is in another meeting at this time, or right before or after it)"
+                  onClick={addVideoCall}
+                />
               ),
             },
           ]
