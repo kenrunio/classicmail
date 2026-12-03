@@ -139,6 +139,42 @@ fn description(ev: &Event) -> String {
     [notes.trim(), call.trim()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("\n\n")
 }
 
+/// The meeting's notes as HTML when they are formatted (bold, links, lists — what Google Calendar
+/// shows), with its video-call details after them; None for plain-text notes.
+fn description_html(ev: &Event) -> Option<String> {
+    let notes = ev.description.as_deref().unwrap_or("");
+    if !notes.contains('<') {
+        return None;
+    }
+    let clean = ammonia::Builder::default()
+        .tags(["b", "i", "u", "strong", "em", "a", "ul", "ol", "li", "br", "p", "div"].into_iter().collect())
+        .generic_attributes(std::collections::HashSet::new())
+        .tag_attributes(std::iter::once(("a", std::iter::once("href").collect())).collect())
+        .url_schemes(["http", "https", "mailto"].into_iter().collect())
+        .link_rel(None)
+        .clean(notes)
+        .to_string();
+    let call = super::conference::shown_conference(
+        ev.extra.get("conferenceData"),
+        ev.hangout_link.as_deref(),
+        ev.location.as_deref().unwrap_or(""),
+        notes,
+    );
+    let call = call.trim();
+    Some(if call.is_empty() { clean } else { format!("{clean}<br><br>{}", escape_html(call).replace('\n', "<br>")) })
+}
+
+/// The notes for an invitation e-mail's HTML part.
+fn notes_block(ev: &Event, notes: &str) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    match description_html(ev) {
+        Some(h) => format!("<div>{h}</div><br>"),
+        None => format!("<p>{}</p>", escape_html(notes).replace('\n', "<br>")),
+    }
+}
+
 /// The VCALENDAR (METHOD:REQUEST) for a Google event.
 pub fn request_ics(ev: &Event, organizer: (&str, &str), now: DateTime<Utc>) -> anyhow::Result<String> {
     meeting_ics(ev, organizer, now, None)
@@ -223,6 +259,10 @@ fn meeting_ics(ev: &Event, organizer: (&str, &str), now: DateTime<Utc>, cancel: 
     let d = description(ev);
     if !d.is_empty() && cancel.is_none() {
         lines.push(format!("DESCRIPTION:{}", esc(&d)));
+        // formatted notes for the calendars that show them (Outlook)
+        if let Some(h) = description_html(ev) {
+            lines.push(format!("X-ALT-DESC;FMTTYPE=text/html:{}", esc(&format!("<html><body>{h}</body></html>"))));
+        }
     }
     let status = if cancel.is_some() { "STATUS:CANCELLED" } else { "STATUS:CONFIRMED" };
     lines.extend([status.into(), "TRANSP:OPAQUE".into(), "END:VEVENT".into(), "END:VCALENDAR".into()]);
@@ -337,7 +377,7 @@ pub fn invite_message(
         escape_html(&summary),
         escape_html(&when),
         if place.is_empty() { String::new() } else { format!("<br>Where: {}", escape_html(&place)) },
-        if notes.is_empty() { String::new() } else { format!("<p>{}</p>", escape_html(&notes).replace('\n', "<br>")) },
+        notes_block(ev, &notes),
     );
     // "Invitation: Weekly call @ every Tuesday effective 5/3/2024 from 17:00 to 17:30 (Asia/Jerusalem)"
     let subject = format!("Invitation: {summary} @ {}", when.strip_prefix("Occurs ").unwrap_or(&when));
@@ -411,7 +451,7 @@ pub fn notice_message(
         escape_html(&summary),
         escape_html(&when),
         if place.is_empty() { String::new() } else { format!("<br>Where: {}", escape_html(&place)) },
-        if notes.is_empty() { String::new() } else { format!("<p>{}</p>", escape_html(&notes).replace('\n', "<br>")) },
+        notes_block(ev, &notes),
         if notice == Notice::Cancel { "" } else { "<p>Please respond to this invitation in your calendar.</p>" },
     );
     let subject = format!("{prefix}: {summary} @ {}", when.strip_prefix("Occurs ").unwrap_or(&when));
@@ -615,6 +655,23 @@ mod tests {
         );
         assert!(ics.contains("CN=\"Shapiro, Noa\":mailto:noa.s@oriontech.example"), "{ics}");
         assert!(ics.contains("ORGANIZER;CN=\"Green; Kenny\":mailto:"), "{ics}");
+    }
+
+    #[test]
+    fn formatted_notes_go_out_formatted() {
+        let mut ev = meeting(false);
+        ev.description = Some(
+            r#"<b>Agenda</b><ul><li>Q3</li></ul><a href="https://ex.com/d">deck</a><script>x</script><span style="color:red">ok</span>"#
+                .into(),
+        );
+        let h = description_html(&ev).unwrap();
+        assert!(h.starts_with(r#"<b>Agenda</b><ul><li>Q3</li></ul><a href="https://ex.com/d">deck</a>ok"#), "{h}");
+        let now = Utc.with_ymd_and_hms(2026, 10, 20, 12, 0, 0).unwrap();
+        let ics = request_ics(&ev, ("kenny@duvz.demo", "Kenny Green"), now).unwrap().replace("\r\n ", "");
+        assert!(ics.contains("X-ALT-DESC;FMTTYPE=text/html:<html><body><b>Agenda</b>"), "{ics}");
+        assert!(ics.contains("DESCRIPTION:Agenda"), "{ics}");
+        ev.description = Some("plain notes".into());
+        assert!(description_html(&ev).is_none());
     }
 
     #[test]

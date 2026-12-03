@@ -6,6 +6,7 @@ import { htmlToText } from "../mail/compose/editor";
 import { escapeHtml } from "../mail/format";
 import { fmtLongDate, fmtTime, plusDays } from "./dates";
 import { notesParts } from "./notesTable";
+import { hasFormatting, isHtmlNotes, toGoogleHtml } from "./notesHtml";
 import { printPage } from "./print";
 import { describeRecurrence } from "./recurrence";
 import { SHOW_AS } from "./actions";
@@ -17,10 +18,7 @@ const NOT_PEOPLE = /(@resource\.calendar\.google\.com|@group\.calendar\.google\.
 
 const person = (email: string | null | undefined, name?: string | null): Addr | null => (email && !NOT_PEOPLE.test(email) ? { email, name: name ?? "" } : null);
 
-/** Google descriptions may be HTML (made in Google Calendar, or an Outlook series) or plain text (ours). */
-export function isHtmlNotes(description: string): boolean {
-  return /<\/?(br|p|div|a|b|i|u|ul|ol|li|span|strong|em|font|table)\b/i.test(description);
-}
+export { isHtmlNotes };
 
 /** The notes as text; a link whose words aren't its address keeps the address: "Join <https://…>". */
 export function notesText(description: string): string {
@@ -49,6 +47,11 @@ const names = (v: { name: string; email: string }[]) => v.map((a) => a.name || a
 
 /** The notes as HTML: text kept as typed, tables (any of the notes formats) as real tables. */
 function notesHtml(description: string): string {
+  // formatted notes keep their formatting (bold, links, lists)
+  if (isHtmlNotes(description)) {
+    const g = toGoogleHtml(description);
+    if (hasFormatting(g)) return `<div dir="auto">${g}</div>`;
+  }
   return notesParts(notesText(description))
     .map((p) =>
       p.kind === "text"

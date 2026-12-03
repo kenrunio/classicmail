@@ -4,6 +4,14 @@ What changed in each ClassicMail version, newest first. Installers are built wit
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
 ## 1.24.24 — 2026-12-03
+- **Formatted notes in calendar items**: the notes of an appointment or meeting keep **bold**,
+  *italic*, underline, links and bulleted / numbered lists — what Google Calendar itself shows.
+  Pasted text keeps that much of its formatting (fonts, colours, sizes and pictures are dropped,
+  as Google would). New **Basic Text** buttons on the Appointment tab: Bold, Italic, Underline,
+  Bullets, Numbering, Clear Formatting and Hyperlink (Ctrl+click opens a link while editing).
+  Invitations sent from your mailbox carry the formatted notes, also inside the invitation for
+  Outlook. Notes with no formatting stay plain text, and a pasted table still offers the list /
+  grid tidy-up. Formatted notes written in Google Calendar now show formatted too.
 - **AI Analysis** moved from the contact window's **Show** group to **Options**.
 - **Add/Edit Contact** is also on the right-click menu of a name in a meeting's To / Cc boxes
   (and of a recipient in a new message). For someone not in your contacts the AI reads their

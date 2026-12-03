@@ -449,6 +449,12 @@ export const ICONS: Record<string, JSX.Element> = {
   ),
   signature: <path d="M1.5 12c2-1 3-5 4.5-5S5 12 7 12s2-4 3.5-4-.5 4 1 4 2-1.5 3-2M1.5 14.5h13" fill="none" stroke="#2c4a8a" strokeWidth="1.1" />,
   "address-check": <path d="M2 8.5 5.5 12 14 3.5" fill="none" stroke="#2f9a2f" strokeWidth="2" />,
+  "clear-format": (
+    <>
+      <path d="M3 3h8M7 3l-2.5 10" stroke="#1d3f7a" strokeWidth="1.6" fill="none" />
+      <path d="M8.5 9.5l5 5M13.5 9.5l-5 5" stroke="#d63c34" strokeWidth="1.6" />
+    </>
+  ),
   bold: <path d="M4 2.5h4.5a2.7 2.7 0 0 1 0 5.4H4zM4 7.9h5.2a2.8 2.8 0 0 1 0 5.6H4z" fill="none" stroke="#111" strokeWidth="1.8" />,
   italic: <path d="M7 2.5h5M4 13.5h5M10 2.5 6.5 13.5" stroke="#111" strokeWidth="1.4" />,
   underline: <path d="M4.5 2v5.5a3.5 3.5 0 0 0 7 0V2M3.5 14h9" fill="none" stroke="#111" strokeWidth="1.4" />,

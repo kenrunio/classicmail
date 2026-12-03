@@ -27,8 +27,11 @@ import { categorizeMenu, categoryColor, ColorCategoriesHost, useCategories } fro
 import { DateField, TimeField } from "./fields";
 import { ResponsesDialog } from "./ResponsesDialog";
 import { notesParts, tableKinds, tidyNotes, type TidyStyle } from "../notesTable";
-import { isHtmlNotes, notesText } from "../itemMail";
-import { firstUrl, hasUrl, Linkified, openLink } from "../links";
+import { appendNotesLine, isHtmlNotes, notesValue, withCallLinkHtml } from "../notesHtml";
+import { firstUrl, Linkified, openLink } from "../links";
+import type { Editor } from "@tiptap/react";
+import { NotesEditor } from "./NotesEditor";
+import { HyperlinkDialog } from "../../mail/compose/dialogs";
 import "../calendar.css";
 import { epochOf, localZone, wallOf, zoneList, zoneName } from "../timeZones";
 import { clashText, prefillForm, type Attendee, type Form } from "../schedule";
@@ -54,8 +57,9 @@ function fromDetail(d: EventDetail, series: boolean): Form {
     calendarId: d.calendarId,
     summary: d.summary,
     location: d.location,
-    // HTML notes (Google Calendar, an Outlook series) read as text; saved back unchanged unless edited
-    description: notesText(d.description),
+    // HTML notes (Google Calendar, an Outlook series): the formatting Google shows is kept; saved
+    // back unchanged unless edited
+    description: notesValue(d.description),
     allDay: d.allDay,
     startDate: d.allDay ? dayKey(start) : s.date,
     startMin: d.allDay ? 0 : s.min,
@@ -307,7 +311,6 @@ export default function AppointmentWindow() {
   const set = (p: Partial<Form>) => setForm((f) => (f ? { ...f, ...p } : f));
   // tables in the notes (../notesTable.ts): a pasted table can be tidied into a list (reads well
   // on a phone) or a fixed-width grid, which ClassicMail shows as a real table
-  const notesRef = useRef<HTMLTextAreaElement>(null);
   const [editingNotes, setEditingNotes] = useState(false);
   const [showResponses, setShowResponses] = useState(false);
   // "converted" message with its Undo, shown while the notes are still exactly as converted
@@ -322,51 +325,19 @@ export default function AppointmentWindow() {
     setNotesInfo({ text: `Table${r.count === 1 ? "" : "s"} converted to ${what}.`, notes: r.text, before });
     setEditingNotes(false);
   };
-  // The notes shown with their links (or tables) act as the text box they turn into: a click edits
-  // them where clicked; typing, Enter, Backspace / Delete, Ctrl+V and Ctrl+X edit them with the
-  // selection kept (the box replaces the view during that same key press, so the key's own action
-  // happens in it); a right-click gives the text box's menu (Cut / Copy / Paste). Selecting text —
-  // a drag, a double / triple click — leaves them shown, to be copied.
+  // Notes with a tidied table show it as a real table; a click, typing, Ctrl+V / Ctrl+X or a
+  // right-click there turns it into the editor (the grid in a fixed-width font). Selecting text —
+  // a drag, a double / triple click — leaves the table shown, to be copied.
   const viewRef = useRef<HTMLDivElement>(null);
   const notesScroll = useRef(0);
-  /** characters of the notes before this point of the view — the same as in the text box when the
-   *  notes are just text (a textarea counts a line break as one character, as the view does) */
-  const viewOffset = (node: Node, offset: number): number | undefined => {
-    const view = viewRef.current;
-    if (!view || notesTables || !view.contains(node)) return undefined;
-    const r = document.createRange();
-    r.setStart(view, 0);
-    r.setEnd(node, offset);
-    return r.toString().length;
-  };
-  const viewSelection = (): [number, number] | undefined => {
-    const s = window.getSelection();
-    if (!s?.rangeCount) return undefined;
-    const r = s.getRangeAt(0);
-    const a = viewOffset(r.startContainer, r.startOffset);
-    const b = viewOffset(r.endContainer, r.endOffset);
-    return a === undefined || b === undefined ? undefined : [a, b];
-  };
-  const pointOffset = (x: number, y: number): [number, number] | undefined => {
-    const r = document.caretRangeFromPoint?.(x, y);
-    const at = r ? viewOffset(r.startContainer, r.startOffset) : undefined;
-    return at === undefined ? undefined : [at, at];
-  };
-  /** Edit the notes now, with this selection (default: the cursor at the end), scrolled as shown. */
-  const editNotes = (sel?: [number, number]) => {
+  const editNotes = () => {
     if (readOnly) return;
     notesScroll.current = viewRef.current?.scrollTop ?? 0;
-    flushSync(() => setEditingNotes(true));
-    const t = notesRef.current;
-    if (!t) return;
-    t.scrollTop = notesScroll.current;
-    t.focus({ preventScroll: true });
-    const [a, b] = sel ?? [t.value.length, t.value.length];
-    t.setSelectionRange(a, b);
+    setEditingNotes(true);
   };
   const onNotesClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.detail > 1 || window.getSelection()?.toString()) return;
-    editNotes(pointOffset(e.clientX, e.clientY));
+    editNotes();
   };
   const onNotesKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const k = e.key.toLowerCase();
@@ -374,21 +345,50 @@ export default function AppointmentWindow() {
       e.ctrlKey || e.metaKey
         ? (k === "v" || k === "x") && !e.altKey && !e.shiftKey
         : !e.altKey && (e.key.length === 1 || e.key === "Enter" || e.key === "Backspace" || e.key === "Delete");
-    if (edit) editNotes(viewSelection());
+    if (edit) editNotes();
   };
   const onNotesMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 2) return;
-    // the press's own focus step would take the focus off the new text box again
     e.preventDefault();
-    editNotes(window.getSelection()?.toString() ? viewSelection() : pointOffset(e.clientX, e.clientY));
+    editNotes();
   };
-  /** Leaving the text box for another field shows the notes with their links again; switching to
-   *  another window (to copy something to paste here) keeps it, the cursor where it was. */
-  const onNotesBlur = (e: React.FocusEvent<HTMLTextAreaElement>) => {
-    notesScroll.current = e.currentTarget.scrollTop;
+  /** Leaving the editor for another field shows the table again; switching to another window (to
+   *  copy something to paste here) keeps the editor. */
+  const onNotesBlur = () => {
     window.setTimeout(() => {
-      if (document.hasFocus() && document.activeElement !== notesRef.current) setEditingNotes(false);
+      if (document.hasFocus() && !notesEditor?.isFocused && !linkDialog) setEditingNotes(false);
     }, 0);
+  };
+  // the notes editor, for the Basic Text buttons (re-rendered as its selection / marks change)
+  const [notesEditor, setNotesEditor] = useState<Editor | null>(null);
+  const [, setNotesTick] = useState(0);
+  useEffect(() => {
+    if (!notesEditor) return;
+    const bump = () => setNotesTick((n) => n + 1);
+    notesEditor.on("transaction", bump);
+    return () => {
+      notesEditor.off("transaction", bump);
+    };
+  }, [notesEditor]);
+  const [linkDialog, setLinkDialog] = useState<{ text: string; url: string } | null>(null);
+  const openLinkDialog = () => {
+    const ed = notesEditor;
+    if (!ed) return;
+    if (ed.isActive("link")) ed.chain().extendMarkRange("link").run();
+    const { from, to } = ed.state.selection;
+    setLinkDialog({ text: ed.state.doc.textBetween(from, to, " "), url: (ed.getAttributes("link").href as string | undefined) ?? "" });
+  };
+  const setNotesLink = (text: string, url: string) => {
+    const ed = notesEditor;
+    setLinkDialog(null);
+    if (!ed) return;
+    const { from, to } = ed.state.selection;
+    if (from !== to && ed.state.doc.textBetween(from, to, " ") === text) ed.chain().focus().setLink({ href: url }).run();
+    else
+      ed.chain()
+        .focus()
+        .insertContent({ type: "text", text, marks: [{ type: "link", attrs: { href: url } }] })
+        .run();
   };
   useLayoutEffect(() => {
     if (!editingNotes && viewRef.current) viewRef.current.scrollTop = notesScroll.current;
@@ -426,7 +426,7 @@ export default function AppointmentWindow() {
       }
       const known = [keys["calendar.callLink"], keys["calendar.backupCallLink"]].filter((k): k is string => typeof k === "string");
       const placed = withCallLink(form.location, form.description, pick.link, known);
-      set({ location: placed.location, description: placed.notes });
+      set({ location: placed.location, description: isHtmlNotes(form.description) ? withCallLinkHtml(form.description, pick.link, known) : placed.notes });
       setVideoInfo(pick.note ? { icon: pick.warn ? "warning" : "info", text: pick.note } : null);
     } catch (e) {
       errorBox(e);
@@ -490,7 +490,7 @@ export default function AppointmentWindow() {
     const input: EventInput = {
       summary: f.summary,
       location: f.location,
-      description: detail && isHtmlNotes(detail.description) && f.description === notesText(detail.description) ? detail.description : f.description,
+      description: detail && isHtmlNotes(detail.description) && f.description === notesValue(detail.description) ? detail.description : f.description,
       allDay: f.allDay,
       reminderMinutes: f.reminder < 0 ? -1 : f.reminder,
       busyStatus: f.busyStatus,
@@ -697,9 +697,11 @@ export default function AppointmentWindow() {
 
   // a new meeting starts in the To box (unless the attendees came with it)
   // the notes' tables and links, worked out again only when the notes change (not on every keystroke)
+  // (tables are looked for in plain-text notes only: formatted notes can't hold the tidied forms)
   const description = form?.description ?? "";
-  const parts = useMemo(() => notesParts(description), [description]);
-  const kinds = useMemo(() => tableKinds(description), [description]);
+  const tableText = isHtmlNotes(description) ? "" : description;
+  const parts = useMemo(() => notesParts(tableText), [tableText]);
+  const kinds = useMemo(() => tableKinds(tableText), [tableText]);
 
   const formReady = !!form;
   useEffect(() => {
@@ -727,7 +729,7 @@ export default function AppointmentWindow() {
   const counts = (detail?.attendees ?? []).filter((a) => !a.organizer).reduce<Record<string, number>>((m, a) => ((m[a.response] = (m[a.response] ?? 0) + 1), m), {});
   const notesTables = parts.some((x) => x.kind === "table");
   // tables show as real tables, links as links; a click on the rest edits the text
-  const notesView = notesTables || hasUrl(form.description) ? parts : null;
+  const notesView = notesTables ? parts : null;
   const locationUrl = firstUrl(form.location);
   const infoLines: { icon: string; text: string; actions?: { label: string; onClick: () => void }[] }[] = [];
   if (meeting && organizer && !isNew && detail?.attendees.length) {
@@ -905,6 +907,64 @@ export default function AppointmentWindow() {
             },
           ]
         : []),
+      // the formatting Google Calendar shows in notes (and nothing it would drop)
+      ...(!readOnly
+        ? [
+            {
+              label: "Basic Text",
+              content: (
+                <>
+                  <RibbonStack>
+                    <RibbonSmall
+                      icon="bold"
+                      title="Bold (Ctrl+B)"
+                      disabled={!notesEditor}
+                      pressed={!!notesEditor?.isActive("bold")}
+                      onClick={() => notesEditor?.chain().focus().toggleBold().run()}
+                    />
+                    <RibbonSmall
+                      icon="italic"
+                      title="Italic (Ctrl+I)"
+                      disabled={!notesEditor}
+                      pressed={!!notesEditor?.isActive("italic")}
+                      onClick={() => notesEditor?.chain().focus().toggleItalic().run()}
+                    />
+                    <RibbonSmall
+                      icon="underline"
+                      title="Underline (Ctrl+U)"
+                      disabled={!notesEditor}
+                      pressed={!!notesEditor?.isActive("underline")}
+                      onClick={() => notesEditor?.chain().focus().toggleUnderline().run()}
+                    />
+                  </RibbonStack>
+                  <RibbonStack>
+                    <RibbonSmall
+                      icon="bullets"
+                      title="Bullets"
+                      disabled={!notesEditor}
+                      pressed={!!notesEditor?.isActive("bulletList")}
+                      onClick={() => notesEditor?.chain().focus().toggleBulletList().run()}
+                    />
+                    <RibbonSmall
+                      icon="numbering"
+                      title="Numbering"
+                      disabled={!notesEditor}
+                      pressed={!!notesEditor?.isActive("orderedList")}
+                      onClick={() => notesEditor?.chain().focus().toggleOrderedList().run()}
+                    />
+                    <RibbonSmall
+                      icon="clear-format"
+                      title="Clear Formatting"
+                      disabled={!notesEditor}
+                      onClick={() => notesEditor?.chain().focus().unsetAllMarks().clearNodes().run()}
+                    />
+                  </RibbonStack>
+                  <RibbonBig icon="link" label="Hyperlink" disabled={!notesEditor} onClick={openLinkDialog} title="Insert Hyperlink" />
+                </>
+              ),
+            },
+          ]
+        : []),
       {
         label: "Options",
         content: (
@@ -1002,9 +1062,7 @@ export default function AppointmentWindow() {
                 icon="calendar"
                 label="Date & Time"
                 disabled={readOnly}
-                onClick={() =>
-                  set({ description: `${form.description}${form.description && !form.description.endsWith("\n") ? "\n" : ""}${fmtLongDate(Date.now())} ${fmtTime(Date.now())}` })
-                }
+                onClick={() => set({ description: appendNotesLine(form.description, `${fmtLongDate(Date.now())} ${fmtTime(Date.now())}`) })}
               />
             </RibbonStack>
           </>
@@ -1242,14 +1300,14 @@ export default function AppointmentWindow() {
           )}
         </div>
       ) : (
-        <textarea
-          ref={notesRef}
-          className={`cm-cal-notes${notesTables ? " mono" : ""}`}
+        <NotesEditor
           value={form.description}
+          onChange={(v) => set({ description: v })}
           readOnly={readOnly}
-          onChange={(e) => set({ description: e.target.value })}
-          onBlur={onNotesBlur}
-          spellCheck
+          mono={notesTables}
+          onEditor={setNotesEditor}
+          onBlur={notesTables ? onNotesBlur : undefined}
+          autoFocus={editingNotes && notesTables}
         />
       )}
       {showNames && (
@@ -1261,6 +1319,25 @@ export default function AppointmentWindow() {
             setShowNames(false);
           }}
           onClose={() => setShowNames(false)}
+        />
+      )}
+      {linkDialog && (
+        <HyperlinkDialog
+          initialText={linkDialog.text}
+          initialUrl={linkDialog.url}
+          onOk={setNotesLink}
+          onClose={() => {
+            setLinkDialog(null);
+            notesEditor?.commands.focus();
+          }}
+          onRemove={
+            linkDialog.url
+              ? () => {
+                  setLinkDialog(null);
+                  notesEditor?.chain().focus().extendMarkRange("link").unsetLink().run();
+                }
+              : undefined
+          }
         />
       )}
       {showResponses && detail && <ResponsesDialog detail={detail} onClose={() => setShowResponses(false)} />}

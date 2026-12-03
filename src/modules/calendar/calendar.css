@@ -1392,3 +1392,42 @@
 .cm-cal-ruler.second .cm-cal-hour-n {
   font-size: 13px;
 }
+
+/* the notes editor (windows/NotesEditor.tsx): Google Calendar's formatting only */
+.cm-cal-notes-rich {
+  overflow: auto;
+  background: #fff;
+  cursor: text;
+  display: flex;
+  flex-direction: column;
+}
+.cm-cal-notes-rich.readonly {
+  cursor: default;
+}
+.cm-cal-notes-rich .cm-cal-notes-editor {
+  flex: 1;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cm-cal-notes-rich.mono .cm-cal-notes-editor {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.cm-cal-notes-rich p {
+  margin: 0;
+  min-height: 1em;
+  unicode-bidi: plaintext;
+}
+.cm-cal-notes-rich ul,
+.cm-cal-notes-rich ol {
+  margin: 2px 0;
+  padding-left: 24px;
+}
+.cm-cal-notes-rich li p {
+  min-height: 0;
+}
+.cm-cal-notes-rich a {
+  color: #0563c1;
+  text-decoration: underline;
+}
