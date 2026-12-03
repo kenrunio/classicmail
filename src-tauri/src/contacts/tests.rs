@@ -348,6 +348,18 @@ async fn autocomplete_and_find_by_email() {
     assert_eq!(card["company"], "Harbor Capital");
     assert_eq!(card["phones"][0]["type"], "Business");
     assert!(t.call("contacts.findByEmail", json!({ "email": "nobody@nowhere.example" })).await.is_null());
+
+    // findSamePerson: same first and last name and one of the same numbers (written another way)
+    let phone = card["phones"][0]["value"].as_str().unwrap().to_string();
+    // the number without its country code, as it is written at home: (212) 555-0141
+    let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
+    let local = format!("({}) {}-{}", &digits[1..4], &digits[4..7], &digits[7..]);
+    let same = |given: &str, phones: Vec<String>| t.call("contacts.findSamePerson", json!({ "givenName": given, "familyName": "cohen", "phones": phones }));
+    let m = same("Sarah", vec!["+1 999 000 1111".into(), local.clone()]).await;
+    assert_eq!(m.as_array().unwrap().len(), 1, "{m}");
+    assert_eq!(m[0]["displayName"], "Sarah Cohen");
+    assert_eq!(same("Sara", vec![local]).await.as_array().unwrap().len(), 0);
+    assert_eq!(same("Sarah", vec!["+1 999 000 1111".into()]).await.as_array().unwrap().len(), 0);
 }
 
 #[tokio::test]

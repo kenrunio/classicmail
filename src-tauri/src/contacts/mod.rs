@@ -37,6 +37,7 @@ pub fn register(r: &mut Registry) {
     r.add("contacts.search", search);
     r.add("contacts.autocomplete", autocomplete);
     r.add("contacts.findByEmail", find_by_email);
+    r.add("contacts.findSamePerson", find_same_person);
 }
 
 /// After a local change: tell every window, and push to Google soon (not in tests, where sync
@@ -707,16 +708,70 @@ async fn find_by_email(ctx: Arc<AppCtx>, p: EmailParams) -> anyhow::Result<Optio
                     |r| r.get(0),
                 )
                 .optional()?;
-            let Some(ct) = id.map(|id| model::get(c, id)).transpose()?.flatten() else { return Ok(None) };
-            Ok(Some(ContactCard {
-                id: ct.id,
-                account_id: ct.account_id,
-                display_name: ct.display_name,
-                company: ct.company,
-                job_title: ct.job_title,
-                phones: ct.phones.into_iter().map(|p| model::Typed { kind: phone_label(&p.kind).to_string(), value: p.value }).collect(),
-                photo_url: ct.photo_url,
-            }))
+            Ok(id.map(|id| model::get(c, id)).transpose()?.flatten().map(card))
+        })
+        .await
+}
+
+fn card(ct: Contact) -> ContactCard {
+    ContactCard {
+        id: ct.id,
+        account_id: ct.account_id,
+        display_name: ct.display_name,
+        company: ct.company,
+        job_title: ct.job_title,
+        phones: ct.phones.into_iter().map(|p| model::Typed { kind: phone_label(&p.kind).to_string(), value: p.value }).collect(),
+        photo_url: ct.photo_url,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SamePersonParams {
+    #[serde(default)]
+    given_name: String,
+    #[serde(default)]
+    family_name: String,
+    #[serde(default)]
+    phones: Vec<String>,
+}
+
+/// A phone number's digits without the leading zeros of a local (trunk) prefix.
+fn phone_key(s: &str) -> String {
+    s.chars().filter(char::is_ascii_digit).collect::<String>().trim_start_matches('0').to_string()
+}
+
+/// The same number written with or without the country code: +972 4 555 0166 = 04-555-0166,
+/// +1 212 555 0141 = (212) 555-0141.
+fn same_phone(a: &str, b: &str) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    short.len() >= 7 && long.ends_with(short) && long.len() - short.len() <= 3
+}
+
+/// Add Contact from an e-mail, when no contact has the address: contacts with the same first and
+/// last name and one of the same phone numbers — maybe the same person under another address.
+async fn find_same_person(ctx: Arc<AppCtx>, p: SamePersonParams) -> anyhow::Result<Vec<ContactCard>> {
+    let given = p.given_name.trim().to_lowercase();
+    let family = p.family_name.trim().to_lowercase();
+    let keys: Vec<String> = p.phones.iter().map(|x| phone_key(x)).filter(|k| k.len() >= 7).collect();
+    if given.is_empty() || family.is_empty() || keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    ctx.db
+        .read(move |c| {
+            let mut st = c.prepare(
+                "SELECT id FROM contacts WHERE lower(trim(given_name))=?1 AND lower(trim(family_name))=?2 ORDER BY account_id, id",
+            )?;
+            let ids = st.query_map(params![given, family], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+            let mut out = Vec::new();
+            for id in ids {
+                if let Some(ct) = model::get(c, id)?
+                    && ct.phones.iter().any(|x| keys.iter().any(|k| same_phone(k, &phone_key(&x.value))))
+                {
+                    out.push(card(ct));
+                }
+            }
+            Ok(out)
         })
         .await
 }
@@ -724,6 +779,16 @@ async fn find_by_email(ctx: Arc<AppCtx>, p: EmailParams) -> anyhow::Result<Optio
 #[cfg(test)]
 mod unit {
     use super::*;
+
+    #[test]
+    fn phone_numbers_match_with_or_without_the_country_code() {
+        let same = |a: &str, b: &str| same_phone(&phone_key(a), &phone_key(b));
+        assert!(same("+972 4 555 0166", "04-555-0166"));
+        assert!(same("+1 212 555 0141", "(212) 555-0141"));
+        assert!(same("+44 20 5550 1188", "020 5550 1188"));
+        assert!(!same("+972 4 555 0166", "04-555-0167"));
+        assert!(!same("555 0166", "+972 4 555 0166"));
+    }
 
     fn sent(c: &Connection, acct: i64, gid: &str, name: &str, email: &str) -> anyhow::Result<()> {
         let to = json!([{ "name": name, "email": email }]).to_string();

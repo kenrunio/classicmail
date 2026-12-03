@@ -189,6 +189,8 @@ export const contactsApi = {
   folders: () => rpc<ContactFolder[]>("contacts.folders", {}),
   autocomplete: (query: string, limit = 10) => rpc<Suggestion[]>("contacts.autocomplete", { query, limit }),
   findByEmail: (email: string) => rpc<ContactCard | null>("contacts.findByEmail", { email }),
+  /** contacts with the same first and last name and one of these phone numbers */
+  findSamePerson: (givenName: string, familyName: string, phones: string[]) => rpc<ContactCard[]>("contacts.findSamePerson", { givenName, familyName, phones }),
   readFromMessage: (messageId: number, email: string, name: string) => rpc<ContactGuess>("ai.readContact", { messageId, email, name }),
   search: (query: string, limit = 50) => rpc<Contact[]>("contacts.search", { query, limit }),
 };

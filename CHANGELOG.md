@@ -3,6 +3,14 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## 1.24.22 — 2026-12-03
+- **Add/Edit Contact asks before making a duplicate**: when no contact has the address, but one
+  has the same first and last name and the same phone number (also when it is written differently,
+  e.g. +972 4 555 0166 and 04-555-0166), ClassicMail asks whether it is the same person. **Same
+  Person** opens that contact with the address added, and the details read from the e-mail filling
+  its empty fields; **New Contact** carries on with a separate one. Nothing is saved until you press
+  Save.
+
 ## 1.24.21 — 2026-12-03
 - **Add/Edit Contact** on the right-click menu of a message and of a name or address in a message
   (From, To, Cc). If the address is already in your contacts, that contact opens. If not, a new

@@ -24,6 +24,7 @@ import {
   phonesByLabel,
   phonesFromLabels,
   type Contact,
+  type ContactCard,
   type ContactGuess,
   type PostalAddress,
 } from "../../../api/contacts";
@@ -102,6 +103,13 @@ function fromForm(f: FormState): Contact {
   return c;
 }
 
+/** The same phone number, with or without the country code (+972 4 555 0166 = 04-555-0166). */
+function samePhone(a: string, b: string): boolean {
+  const key = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "");
+  const [x, y] = [key(a), key(b)].sort((p, q) => p.length - q.length);
+  return x.length >= 7 ? y.endsWith(x) && y.length - x.length <= 3 : x === y;
+}
+
 /** Fill the contact's empty fields from what the AI read in the e-mail; `found` = fields filled. */
 function mergeGuess(c: Contact, g: ContactGuess): { c: Contact; found: number } {
   const out = { ...c };
@@ -118,8 +126,7 @@ function mergeGuess(c: Contact, g: ContactGuess): { c: Contact; found: number } 
     }
   const phones = [...out.phones];
   for (const p of g.phones) {
-    const d = p.value.replace(/\D/g, "");
-    if (phones.some((x) => x.value.replace(/\D/g, "") === d)) continue;
+    if (phones.some((x) => samePhone(x.value, p.value))) continue;
     // one number per kind in the form (a second Business number goes to Business 2, else Other)
     const kind = phones.some((x) => x.type === p.type) ? (p.type === "work" && phones.filter((x) => x.type === "work").length < 2 ? "work" : "other") : p.type;
     if (kind === "other" && phones.some((x) => x.type === "other")) continue;
@@ -197,6 +204,21 @@ export default function ContactWindow() {
       contactsApi
         .get(id)
         .then((c) => {
+          // "Same person" from Add Contact: this contact gets the new address, and the details the
+          // AI read from the e-mail fill its empty fields (unsaved until the user saves)
+          const add = params.get("addEmail");
+          if (add) {
+            if (!c.emails.some((e) => e.value.toLowerCase() === add.toLowerCase()))
+              c = { ...c, emails: [...c.emails, { value: add, type: c.emails.some((e) => e.type === "work") ? "other" : "work", displayName: "" }] };
+            try {
+              const g = JSON.parse(params.get("guess") ?? "null") as ContactGuess | null;
+              if (g) c = mergeGuess(c, g).c;
+            } catch {
+              /* no details */
+            }
+            setDirty(true);
+            setAiNote(`added:${add}`);
+          }
           setForm(toForm(c));
           setServerDirty(c.dirty);
           if (c.mailingAddress) setAddrType(c.mailingAddress);
@@ -217,6 +239,7 @@ export default function ContactWindow() {
           const r = mergeGuess(fromForm(formRef.current), g);
           if (r.found) setForm(toForm(r.c));
           setAiNote(r.found ? "found" : "none");
+          return askRef.current(r.c, g);
         })
         .catch((e: unknown) => {
           if (!gone) setAiNote(`error:${e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)}`);
@@ -243,6 +266,51 @@ export default function ContactWindow() {
           .catch((e) => errorBox(e));
     }
   }, [id, params]);
+
+  /** A contact with the same name and phone number but not this address may be the same person:
+   *  ask, and on "Same Person" open that contact with the address (and the AI's details) added. */
+  async function askSamePerson(c: Contact, g: ContactGuess) {
+    const email = params.get("email") ?? "";
+    const same = await contactsApi
+      .findSamePerson(
+        c.givenName,
+        c.familyName,
+        c.phones.map((p) => p.value),
+      )
+      .catch(() => []);
+    // each contact that may be this person, until the user says which (or that none is)
+    let m: ContactCard | undefined;
+    for (const x of same) {
+      const about = [x.company, x.phones.map((p) => `${p.value} (${p.type})`).join(", ")].filter(Boolean).join(" · ");
+      const r = await messageBox({
+        title: "Add Contact",
+        icon: "help",
+        text: (
+          <>
+            <p>
+              <b>{x.displayName}</b>
+              {about ? ` — ${about}` : ""}
+            </p>
+            <p>is already in your contacts with the same name and phone number, but not with the address {email}.</p>
+            <p>Is this the same person? "Same Person" adds the address to that contact; "New Contact" makes a separate one.</p>
+          </>
+        ),
+        buttons: ["Same Person", "New Contact"],
+        defaultButton: "Same Person",
+      });
+      if (r === "Same Person") {
+        m = x;
+        break;
+      }
+    }
+    if (!m) return;
+    await openWindow("contact", { id: m.id, addEmail: email, guess: JSON.stringify(g) }, { label: `contact-${m.id}`, title: `${m.displayName} - Contact` });
+    dirtyRef.current = false;
+    getCurrentWebviewWindow().destroy();
+  }
+
+  const askRef = useRef(askSamePerson);
+  askRef.current = askSamePerson;
 
   const title = `${current.displayName || "Untitled"} - Contact`;
   useEffect(() => {
@@ -472,9 +540,11 @@ export default function ContactWindow() {
             ? "Reading the e-mail for this person's details (AI)…"
             : aiNote === "found"
               ? "Details from the e-mail were filled in by AI. Check them before you save."
-              : aiNote === "none"
-                ? "The e-mail has no other details about this person."
-                : `Couldn't read the e-mail for details: ${aiNote.slice(6)}`}
+              : aiNote.startsWith("added:")
+                ? `${aiNote.slice(6)} was added to this contact, with any other details AI read from the e-mail. Check them and save.`
+                : aiNote === "none"
+                  ? "The e-mail has no other details about this person."
+                  : `Couldn't read the e-mail for details: ${aiNote.slice(6)}`}
         </div>
       )}
       {(serverDirty || dirty) && !aiNote && (
