@@ -101,6 +101,21 @@ export interface Suggestion {
   source: "contact" | "other" | "recent";
 }
 
+/** ai.readContact: what an e-mail says about one person (empty where it says nothing). */
+export interface ContactGuess {
+  prefix: string;
+  givenName: string;
+  middleName: string;
+  familyName: string;
+  suffix: string;
+  company: string;
+  jobTitle: string;
+  department: string;
+  phones: Typed[];
+  addresses: PostalAddress[];
+  websites: string[];
+}
+
 /** contacts.findByEmail result; phone `type` here is already the Outlook label ("Business"...). */
 export interface ContactCard {
   id: number;
@@ -174,6 +189,7 @@ export const contactsApi = {
   folders: () => rpc<ContactFolder[]>("contacts.folders", {}),
   autocomplete: (query: string, limit = 10) => rpc<Suggestion[]>("contacts.autocomplete", { query, limit }),
   findByEmail: (email: string) => rpc<ContactCard | null>("contacts.findByEmail", { email }),
+  readFromMessage: (messageId: number, email: string, name: string) => rpc<ContactGuess>("ai.readContact", { messageId, email, name }),
   search: (query: string, limit = 50) => rpc<Contact[]>("contacts.search", { query, limit }),
 };
 

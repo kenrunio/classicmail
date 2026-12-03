@@ -14,6 +14,7 @@ import { findAll } from "./findAll";
 import { items, undoable } from "../../api/undo";
 import { onCmEvent } from "../../api/events";
 import { useStatus } from "../../shell/store";
+import { addOrEditContact } from "../contacts/actions";
 
 const fail = (e: unknown) => errorBox(e);
 
@@ -258,6 +259,19 @@ export function junkMenu(ids: () => number[], sender?: () => string | undefined)
   ];
 }
 
+/** Message › Add/Edit Contact: the sender — or, for a message I sent, the first person it went to. */
+export async function contactFromMessage(id: number) {
+  try {
+    const m = await mailApi.get(id);
+    const mine = m.fromEmail.toLowerCase() === m.accountEmail.toLowerCase();
+    const who = mine ? (m.to[0] ?? m.cc[0]) : { name: m.fromName, email: m.fromEmail };
+    if (!who?.email) return void alertBox("This message has no e-mail address to add.", "ClassicMail", "info");
+    await addOrEditContact({ email: who.email, name: who.name, accountId: m.accountId, messageId: m.id });
+  } catch (e) {
+    errorBox(e);
+  }
+}
+
 export function findFromSender(email: string) {
   findAll(`from:"${email}"`);
 }
@@ -287,6 +301,7 @@ export function messageMenu(rows: MessageRow[]): MenuItem[] {
     { label: "Schedule with AI", icon: "schedule-ai", disabled: !one, onClick: () => one && scheduleWithAi(one.id) },
     { label: "Forward", icon: "forward", disabled: !one, onClick: () => one && compose("forward", one.id) },
     { type: "separator" },
+    { label: "Add/Edit Contact", icon: "contact", disabled: !one, onClick: () => one && void contactFromMessage(one.id) },
     { label: "Follow Up", icon: "flag", submenu: followUpMenu(ids) },
     anyUnread
       ? { label: "Mark as Read", icon: "mark-read", shortcut: "Ctrl+Q", onClick: () => markRead(ids(), true) }

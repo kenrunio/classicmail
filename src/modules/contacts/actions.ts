@@ -15,6 +15,21 @@ export function newContact(accountId?: number | null, extra: Record<string, stri
   return openWindow("contact", { accountId: accountId ?? undefined, ...extra }, { title: "Untitled - Contact" });
 }
 
+/** Right-click a message or an address › Add/Edit Contact: the contact with that e-mail address,
+ *  else a new one with the name and address, the rest (phones, title, address…) read from the
+ *  e-mail by the AI when `messageId` is given. */
+export async function addOrEditContact(p: { email: string; name?: string; accountId?: number | null; messageId?: number | null }) {
+  const email = p.email.trim();
+  if (!email) return;
+  try {
+    const found = await contactsApi.findByEmail(email);
+    if (found) return void (await openContact(found));
+    await newContact(p.accountId, { email, name: p.name?.trim() || undefined, messageId: p.messageId ? String(p.messageId) : undefined });
+  } catch (e) {
+    errorBox(e);
+  }
+}
+
 /** The account whose Contacts folder is selected (falls back to the first account). */
 export function currentAccountId(): number | null {
   const f = useContactsUi.getState().folder;

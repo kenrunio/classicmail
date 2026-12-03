@@ -14,9 +14,10 @@
 //! fails with `ai_consent`, which the front end answers by showing the notice (src/api/aiConsent.ts).
 //! The demo provider sends nothing anywhere, so it needs no notice.
 //!
-//! rpc: `ai.getSettings`, `ai.setSettings`, `ai.setConsent`, `ai.test`, `ai.translate`. Event: `ai.changed`.
+//! rpc: `ai.getSettings`, `ai.setSettings`, `ai.setConsent`, `ai.test`, `ai.translate`, `ai.readContact`. Event: `ai.changed`.
 
 pub mod compose;
+pub mod contact;
 pub mod fake;
 pub mod models;
 pub mod provider;
@@ -55,6 +56,7 @@ pub fn register(r: &mut Registry) {
     r.add("ai.translate", translate::translate_rpc);
     compose::register(r);
     schedule::register(r);
+    contact::register(r);
 }
 
 // ---- key storage (keyring; in-memory in tests so they never touch Credential Manager) ---------

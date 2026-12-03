@@ -1,9 +1,11 @@
 // The From / To / Cc / Bcc names of a message you're reading, as in Outlook: click a name to select
 // it (Ctrl+click / Shift+click / arrows for more, Ctrl+A for all of them), Ctrl+C or Edit › Copy
-// puts "Name <email>; …" on the clipboard. Right-click for Copy / Copy E-mail Address / Send.
+// puts "Name <email>; …" on the clipboard. Right-click for Copy / Copy E-mail Address / Add/Edit
+// Contact / Send.
 import { useEffect, useRef, useState } from "react";
 import { contextMenu, type MenuItem } from "../../ui";
 import { openWindow } from "../../api/windows";
+import { addOrEditContact } from "../contacts/actions";
 import { NAMES_MIME, addrClipText, addrsClipText, clickSelect, copyText, span } from "./addrClip";
 
 interface A {
@@ -11,7 +13,21 @@ interface A {
   email: string;
 }
 
-export function AddressTokens({ list, className, showEmail }: { list: A[]; className?: string; showEmail?: boolean }) {
+/** `messageId` / `accountId`: the mailbox message the names are on (Add/Edit Contact reads it for
+ *  the person's details, and adds the contact to that account). */
+export function AddressTokens({
+  list,
+  className,
+  showEmail,
+  messageId,
+  accountId,
+}: {
+  list: A[];
+  className?: string;
+  showEmail?: boolean;
+  messageId?: number;
+  accountId?: number;
+}) {
   const [sel, setSel] = useState<number[]>([]);
   const anchor = useRef<number | null>(null);
   const boxRef = useRef<HTMLSpanElement>(null);
@@ -85,6 +101,12 @@ export function AddressTokens({ list, className, showEmail }: { list: A[]; class
       { label: "Copy E-mail Address", disabled: !emails.length, onClick: () => copyText(emails.join("; ")) },
       { label: "Select All", shortcut: "Ctrl+A", onClick: selectAll },
       { type: "separator" },
+      {
+        label: "Add/Edit Contact",
+        icon: "contact",
+        disabled: !a.email,
+        onClick: () => void addOrEditContact({ email: a.email, name: a.name, accountId, messageId }),
+      },
       {
         label: "Send E-mail Message",
         icon: "new-mail",

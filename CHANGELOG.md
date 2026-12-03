@@ -3,6 +3,14 @@
 What changed in each ClassicMail version, newest first. Installers are built with
 `node scripts/release.mjs`; each version is a "Version x.y.z" commit on `main`.
 
+## Unreleased
+- **Add/Edit Contact** on the right-click menu of a message and of a name or address in a message
+  (From, To, Cc). If the address is already in your contacts, that contact opens. If not, a new
+  contact opens with the name and address, and the AI reads the e-mail (and the person's latest
+  few e-mails to you) for their company, job title, phone numbers, postal address and web site,
+  usually from the signature. Nothing is saved until you press Save. For a message you sent, the
+  message menu uses the first person it went to.
+
 ## 1.24.20 — 2026-12-03
 - **Meeting e-mails come from your mailbox, like Outlook**: invitations, updates and cancellations
   for meetings you organise are now sent by ClassicMail from your own mail account, so they appear

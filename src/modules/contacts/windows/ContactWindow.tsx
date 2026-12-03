@@ -1,5 +1,6 @@
 // The Outlook 2007 contact form: Ribbon (Contact tab) + General / Details / All Fields pages.
-// Params: ?id=<contact id> to open one, else a new contact (?accountId, ?group, ?fromCompany).
+// Params: ?id=<contact id> to open one, else a new contact (?accountId, ?group, ?fromCompany, or
+// ?email&name&messageId: Add Contact from an e-mail, the rest read from it by the AI).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Dialog, Icon, Ribbon, RibbonBig, RibbonSmall, RibbonStack, alertBox, confirmBox, errorBox, messageBox, showMenu, useHotkeys, type MenuItem } from "../../../ui";
@@ -23,6 +24,7 @@ import {
   phonesByLabel,
   phonesFromLabels,
   type Contact,
+  type ContactGuess,
   type PostalAddress,
 } from "../../../api/contacts";
 import { BusinessCard } from "../BusinessCard";
@@ -100,6 +102,45 @@ function fromForm(f: FormState): Contact {
   return c;
 }
 
+/** Fill the contact's empty fields from what the AI read in the e-mail; `found` = fields filled. */
+function mergeGuess(c: Contact, g: ContactGuess): { c: Contact; found: number } {
+  const out = { ...c };
+  let found = 0;
+  const names = ["prefix", "givenName", "middleName", "familyName", "suffix"] as const;
+  // the name as a whole: the AI's split, unless the user typed one already
+  if (g.givenName || g.familyName) {
+    if (names.every((k) => !out[k]) || (!c.familyName && g.familyName && g.givenName.toLowerCase() === c.givenName.toLowerCase())) for (const k of names) out[k] = g[k] || out[k];
+  }
+  for (const k of ["company", "jobTitle", "department"] as const)
+    if (g[k] && !out[k]) {
+      out[k] = g[k];
+      found++;
+    }
+  const phones = [...out.phones];
+  for (const p of g.phones) {
+    const d = p.value.replace(/\D/g, "");
+    if (phones.some((x) => x.value.replace(/\D/g, "") === d)) continue;
+    // one number per kind in the form (a second Business number goes to Business 2, else Other)
+    const kind = phones.some((x) => x.type === p.type) ? (p.type === "work" && phones.filter((x) => x.type === "work").length < 2 ? "work" : "other") : p.type;
+    if (kind === "other" && phones.some((x) => x.type === "other")) continue;
+    phones.push({ type: kind, value: p.value });
+    found++;
+  }
+  out.phones = phones;
+  const addresses = [...out.addresses];
+  for (const a of g.addresses) {
+    if (addresses.some((x) => x.type === a.type)) continue;
+    addresses.push(a);
+    found++;
+  }
+  out.addresses = addresses;
+  if (!out.urls.length && g.websites[0]) {
+    out.urls = [{ type: "work", value: g.websites[0] }];
+    found++;
+  }
+  return { c: out, found };
+}
+
 const BIRTHDAY_NO_YEAR = "1604";
 
 function dateToInput(d: string | null): string {
@@ -121,6 +162,12 @@ export default function ContactWindow() {
     const c = emptyContact();
     const g = params.get("group");
     if (g) c.groups = [g];
+    const email = params.get("email");
+    if (email) {
+      const name = (params.get("name") ?? "").trim();
+      if (name && name.toLowerCase() !== email.toLowerCase()) Object.assign(c, parseFullName(name));
+      c.emails = [{ value: email, type: "work", displayName: "" }];
+    }
     return toForm(c);
   });
   const [loaded, setLoaded] = useState(!id);
@@ -133,9 +180,13 @@ export default function ContactWindow() {
   const [dialog, setDialog] = useState<null | "name" | "address" | "card">(null);
   const [saving, setSaving] = useState(false);
   const [serverDirty, setServerDirty] = useState(false);
+  /** Add Contact from an e-mail: the AI reading it ("reading"), or what it found / why not */
+  const [aiNote, setAiNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  const formRef = useRef(form);
+  formRef.current = form;
 
   const current = useMemo(() => fromForm(form), [form]);
   const preview = useMemo(() => ({ ...current, photoUrl: pendingPhoto ?? current.photoUrl }), [current, pendingPhoto]);
@@ -155,6 +206,26 @@ export default function ContactWindow() {
         .catch((e) => {
           errorBox(e).then(() => closeCurrentWindow());
         });
+    } else if (params.get("email") && Number(params.get("messageId"))) {
+      setDirty(true);
+      setAiNote("reading");
+      let gone = false;
+      contactsApi
+        .readFromMessage(Number(params.get("messageId")), params.get("email") ?? "", params.get("name") ?? "")
+        .then((g) => {
+          if (gone) return;
+          const r = mergeGuess(fromForm(formRef.current), g);
+          if (r.found) setForm(toForm(r.c));
+          setAiNote(r.found ? "found" : "none");
+        })
+        .catch((e: unknown) => {
+          if (!gone) setAiNote(`error:${e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)}`);
+        });
+      return () => {
+        gone = true;
+      };
+    } else if (params.get("email")) {
+      setDirty(true);
     } else {
       const from = Number(params.get("fromCompany")) || null;
       if (from)
@@ -395,7 +466,18 @@ export default function ContactWindow() {
           </button>
         }
       />
-      {(serverDirty || dirty) && (
+      {aiNote && (
+        <div className="cm-contacts-pending">
+          {aiNote === "reading"
+            ? "Reading the e-mail for this person's details (AI)…"
+            : aiNote === "found"
+              ? "Details from the e-mail were filled in by AI. Check them before you save."
+              : aiNote === "none"
+                ? "The e-mail has no other details about this person."
+                : `Couldn't read the e-mail for details: ${aiNote.slice(6)}`}
+        </div>
+      )}
+      {(serverDirty || dirty) && !aiNote && (
         <div className="cm-contacts-pending">
           {dirty ? "This contact has unsaved changes." : "Changes to this contact are waiting to be sent to Google (they go with the next Send/Receive)."}
         </div>

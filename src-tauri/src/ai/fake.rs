@@ -105,6 +105,22 @@ fn compose_answer(task: &str, v: &Value) -> Value {
             json!({ "paragraphs": [format!("Thanks for your note ({from})."), "I'll get back to you by [date].\nBest,"] })
         }
         "schedule.read" => schedule_read(v),
+        // name split from `name`, company from the domain, every "Tel:/Mobile:" line of the e-mails
+        "contacts.read" => {
+            let email = v["email"].as_str().unwrap_or("");
+            let name = v["name"].as_str().unwrap_or("");
+            let (given, family) = name.split_once(' ').unwrap_or((name, ""));
+            let domain = email.split('@').nth(1).unwrap_or("").split('.').next().unwrap_or("");
+            let mut company: String = domain.chars().take(1).flat_map(char::to_uppercase).collect();
+            company.push_str(domain.get(1..).unwrap_or(""));
+            let re = regex::Regex::new(r"(?m)^\s*(Tel|Phone|Mobile|Cell)[.:]\s*(.+?)\s*$").unwrap();
+            let phones: Vec<Value> = re
+                .captures_iter(v["emails"].as_str().unwrap_or(""))
+                .map(|c| json!({ "type": if &c[1] == "Mobile" || &c[1] == "Cell" { "mobile" } else { "work" }, "value": &c[2] }))
+                .collect();
+            json!({ "givenName": given, "familyName": family, "company": company, "jobTitle": format!("Title of {}", email.split('@').next().unwrap_or("")),
+                    "phones": phones, "addresses": [], "websites": [] })
+        }
         "schedule.notes" => {
             let who: Vec<String> = v["attendees"]
                 .as_array()

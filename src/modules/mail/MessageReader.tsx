@@ -193,7 +193,7 @@ function Header({
         {subject || m.subject || "(no subject)"}
       </div>
       <div className="cm-mail-rp-from">
-        <AddressTokens list={[{ name: m.fromName, email: m.fromEmail }]} showEmail />
+        <AddressTokens messageId={m.id} accountId={m.accountId} list={[{ name: m.fromName, email: m.fromEmail }]} showEmail />
       </div>
       {bars.map((b) => (
         <div
@@ -221,14 +221,14 @@ function Header({
           <tr>
             <td>To:</td>
             <td className="cm-ellipsis">
-              <AddressTokens list={m.to} />
+              <AddressTokens messageId={m.id} accountId={m.accountId} list={m.to} />
             </td>
           </tr>
           {m.cc.length > 0 && (
             <tr>
               <td>Cc:</td>
               <td className="cm-ellipsis">
-                <AddressTokens list={m.cc} />
+                <AddressTokens messageId={m.id} accountId={m.accountId} list={m.cc} />
               </td>
             </tr>
           )}
@@ -236,7 +236,7 @@ function Header({
             <tr>
               <td>Bcc:</td>
               <td className="cm-ellipsis">
-                <AddressTokens list={m.bcc} />
+                <AddressTokens messageId={m.id} accountId={m.accountId} list={m.bcc} />
               </td>
             </tr>
           )}
