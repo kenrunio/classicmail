@@ -1,5 +1,5 @@
 // Tools › Options — Outlook 2007 style tabbed dialog over the settings table.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rpc } from "../api/rpc";
 import { keepPreviousData } from "@tanstack/react-query";
 import { useAppInfo, useRpc } from "../api/query";
@@ -67,6 +67,59 @@ export default function OptionsWindow() {
 }
 
 type Props = { values: SettingValues; set: <K extends SettingKey>(k: K, v: SettingValues[K]) => void };
+
+/** A text setting typed into: the box keeps its own text while you type and saves after a pause
+ *  (and on leaving it). Saving each keystroke made every save re-read the settings, and a re-read
+ *  arriving between two keystrokes put older text back — the caret jumped to the end. */
+function SettingText({
+  value,
+  save,
+  multiline,
+  ...rest
+}: {
+  value: string;
+  save: (v: string) => unknown;
+  multiline?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+  placeholder?: string;
+  rows?: number;
+  maxLength?: number;
+}) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const pending = useRef<string | null>(null);
+  // the stored value shows when it changes elsewhere, but never under the caret
+  useEffect(() => {
+    if (!focused.current && pending.current === null) setDraft(value);
+  }, [value]);
+  const flush = () => {
+    window.clearTimeout(timer.current);
+    const v = pending.current;
+    pending.current = null;
+    if (v !== null) save(v);
+  };
+  useEffect(() => flush, []); // eslint-disable-line react-hooks/exhaustive-deps -- save what is typed when the window closes
+  const props = {
+    ...rest,
+    value: draft,
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: () => {
+      focused.current = false;
+      flush();
+    },
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setDraft(e.target.value);
+      pending.current = e.target.value;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(flush, 600);
+    },
+  };
+  return multiline ? <textarea {...props} /> : <input {...props} />;
+}
 
 function Section({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
   return (
@@ -282,32 +335,33 @@ function Preferences({ values, set }: Props) {
         </div>
         <div className="cm-opt-row" title="Schedule with AI puts this link in the meeting">
           <span style={{ whiteSpace: "nowrap" }}>Video call link:</span>
-          <input
+          <SettingText
             className="cm-input"
             style={{ flex: 1, minWidth: 0 }}
             placeholder="https://zoom.us/j/…"
             value={values["calendar.callLink"]}
-            onChange={(e) => set("calendar.callLink", e.target.value.trim())}
+            save={(v) => set("calendar.callLink", v.trim())}
           />
         </div>
         <div className="cm-opt-row" title="Used when the main link is in another meeting at that time, or right before or after it">
           <span style={{ whiteSpace: "nowrap" }}>Backup video call link:</span>
-          <input
+          <SettingText
             className="cm-input"
             style={{ flex: 1, minWidth: 0 }}
             placeholder="https://zoom.us/j/…"
             value={values["calendar.backupCallLink"]}
-            onChange={(e) => set("calendar.backupCallLink", e.target.value.trim())}
+            save={(v) => set("calendar.backupCallLink", v.trim())}
           />
         </div>
         <div className="cm-opt-row" style={{ alignItems: "flex-start" }}>
           <span style={{ whiteSpace: "nowrap", paddingTop: 2 }}>Meeting notes:</span>
-          <textarea
+          <SettingText
+            multiline
             className="cm-input"
             rows={4}
             style={{ flex: 1, minWidth: 0, resize: "vertical", fontFamily: "inherit" }}
             value={values["calendar.meetingNotesTemplate"]}
-            onChange={(e) => set("calendar.meetingNotesTemplate", e.target.value)}
+            save={(v) => set("calendar.meetingNotesTemplate", v)}
           />
         </div>
         <div className="cm-opt-row cm-muted">
@@ -348,13 +402,13 @@ function Preferences({ values, set }: Props) {
               </span>
               <span className="cm-opt-pair">
                 <span>Label:</span>
-                <input
+                <SettingText
                   className="cm-input"
                   style={{ width: 64 }}
                   maxLength={8}
                   placeholder={zoneAbbrev(localZone())}
                   value={values["calendar.zoneLabel"]}
-                  onChange={(e) => set("calendar.zoneLabel", e.target.value)}
+                  save={(v) => set("calendar.zoneLabel", v)}
                 />
               </span>
             </div>
@@ -376,13 +430,13 @@ function Preferences({ values, set }: Props) {
               </span>
               <span className="cm-opt-pair">
                 <span>Label:</span>
-                <input
+                <SettingText
                   className="cm-input"
                   style={{ width: 64 }}
                   maxLength={8}
                   placeholder={zoneAbbrev(values["calendar.secondZone"])}
                   value={values["calendar.secondZoneLabel"]}
-                  onChange={(e) => set("calendar.secondZoneLabel", e.target.value)}
+                  save={(v) => set("calendar.secondZoneLabel", v)}
                 />
               </span>
             </div>
