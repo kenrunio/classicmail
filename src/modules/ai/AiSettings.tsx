@@ -15,8 +15,10 @@ const MODELS: Record<AiProvider, { id: string; label: string }[]> = {
   ],
   claude: [
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (fast, inexpensive)" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-    { id: "claude-opus-5-5", label: "Claude Opus 5.5 (best quality, slower)" },
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6 (best quality, slower)" },
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
   ],
 };
 
